@@ -1,0 +1,422 @@
+/*
+ * Chess rules engine: board state, legal move generation, SAN, game status.
+ *
+ * Board: array of 64 squares, index 0 = a8, 7 = h8, 56 = a1, 63 = h1.
+ * Pieces: 'PNBRQK' for white, 'pnbrqk' for black, null for empty.
+ *
+ * Works as a classic <script> (exposes window.ChessEngine), inside a Web
+ * Worker (self.ChessEngine), and in Node (module.exports).
+ */
+(function (root) {
+  'use strict';
+
+  const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const ORTHO = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const ALL_DIRS = DIAG.concat(ORTHO);
+  const PROMOTIONS = ['q', 'r', 'b', 'n'];
+
+  // Castling rights bitmask: 1 = white O-O, 2 = white O-O-O, 4 = black O-O, 8 = black O-O-O.
+  // Moving from or to one of these squares clears the matching rights.
+  const RIGHTS_MASK = new Array(64).fill(15);
+  RIGHTS_MASK[63] = ~1 & 15; // h1 rook
+  RIGHTS_MASK[56] = ~2 & 15; // a1 rook
+  RIGHTS_MASK[60] = ~3 & 15; // e1 king
+  RIGHTS_MASK[7] = ~4 & 15;  // h8 rook
+  RIGHTS_MASK[0] = ~8 & 15;  // a8 rook
+  RIGHTS_MASK[4] = ~12 & 15; // e8 king
+
+  const isWhite = (p) => p >= 'A' && p <= 'Z';
+  const colorOf = (p) => (isWhite(p) ? 'w' : 'b');
+  const opposite = (c) => (c === 'w' ? 'b' : 'w');
+  const onBoard = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  const sqName = (sq) => 'abcdefgh'[sq & 7] + (8 - (sq >> 3));
+  const sqIndex = (name) => (8 - parseInt(name[1], 10)) * 8 + (name.charCodeAt(0) - 97);
+
+  class Chess {
+    constructor(fen = START_FEN) {
+      this.load(fen);
+    }
+
+    load(fen) {
+      const [placement, turn, castling, ep, half, full] = fen.trim().split(/\s+/);
+      this.board = new Array(64).fill(null);
+      let sq = 0;
+      for (const ch of placement) {
+        if (ch === '/') continue;
+        if (ch >= '1' && ch <= '8') sq += Number(ch);
+        else this.board[sq++] = ch;
+      }
+      this.turn = turn === 'b' ? 'b' : 'w';
+      this.castling = 0;
+      if (castling && castling !== '-') {
+        for (const ch of castling) this.castling |= { K: 1, Q: 2, k: 4, q: 8 }[ch] || 0;
+      }
+      this.ep = ep && ep !== '-' ? sqIndex(ep) : -1;
+      this.half = parseInt(half, 10) || 0;
+      this.full = parseInt(full, 10) || 1;
+
+      this.history = [];    // undo records (public moves, plus temporary search moves)
+      this.sanHistory = []; // SAN of public moves only
+      this.keys = [this.positionKey()]; // for threefold repetition
+    }
+
+    fen() {
+      let out = '';
+      for (let r = 0; r < 8; r++) {
+        let empty = 0;
+        for (let c = 0; c < 8; c++) {
+          const p = this.board[r * 8 + c];
+          if (!p) { empty++; continue; }
+          if (empty) { out += empty; empty = 0; }
+          out += p;
+        }
+        if (empty) out += empty;
+        if (r < 7) out += '/';
+      }
+      let rights = '';
+      if (this.castling & 1) rights += 'K';
+      if (this.castling & 2) rights += 'Q';
+      if (this.castling & 4) rights += 'k';
+      if (this.castling & 8) rights += 'q';
+      const ep = this.ep >= 0 ? sqName(this.ep) : '-';
+      return `${out} ${this.turn} ${rights || '-'} ${ep} ${this.half} ${this.full}`;
+    }
+
+    positionKey() {
+      let k = '';
+      for (const p of this.board) k += p || '.';
+      return k + this.turn + this.castling + this.ep;
+    }
+
+    kingSquare(color) {
+      return this.board.indexOf(color === 'w' ? 'K' : 'k');
+    }
+
+    /** Is `sq` attacked by any piece of color `by`? */
+    isAttacked(sq, by) {
+      const b = this.board;
+      const r = sq >> 3, c = sq & 7;
+      const w = by === 'w';
+
+      // Pawns: a white pawn attacks diagonally upward (toward row 0).
+      const pr = w ? r + 1 : r - 1;
+      const pawn = w ? 'P' : 'p';
+      if (pr >= 0 && pr < 8) {
+        if (c > 0 && b[pr * 8 + c - 1] === pawn) return true;
+        if (c < 7 && b[pr * 8 + c + 1] === pawn) return true;
+      }
+
+      const N = w ? 'N' : 'n', K = w ? 'K' : 'k';
+      const B = w ? 'B' : 'b', R = w ? 'R' : 'r', Q = w ? 'Q' : 'q';
+
+      for (const [dr, dc] of KNIGHT) {
+        const rr = r + dr, cc = c + dc;
+        if (onBoard(rr, cc) && b[rr * 8 + cc] === N) return true;
+      }
+      for (const [dr, dc] of KING) {
+        const rr = r + dr, cc = c + dc;
+        if (onBoard(rr, cc) && b[rr * 8 + cc] === K) return true;
+      }
+      for (const [dr, dc] of DIAG) {
+        let rr = r + dr, cc = c + dc;
+        while (onBoard(rr, cc)) {
+          const p = b[rr * 8 + cc];
+          if (p) { if (p === B || p === Q) return true; break; }
+          rr += dr; cc += dc;
+        }
+      }
+      for (const [dr, dc] of ORTHO) {
+        let rr = r + dr, cc = c + dc;
+        while (onBoard(rr, cc)) {
+          const p = b[rr * 8 + cc];
+          if (p) { if (p === R || p === Q) return true; break; }
+          rr += dr; cc += dc;
+        }
+      }
+      return false;
+    }
+
+    inCheck() {
+      return this.isAttacked(this.kingSquare(this.turn), opposite(this.turn));
+    }
+
+    // ---- Move generation ------------------------------------------------
+
+    _pseudoMoves(capturesOnly) {
+      const moves = [];
+      const b = this.board, us = this.turn;
+      for (let sq = 0; sq < 64; sq++) {
+        const p = b[sq];
+        if (!p || colorOf(p) !== us) continue;
+        const r = sq >> 3, c = sq & 7;
+        switch (p.toLowerCase()) {
+          case 'p': this._pawnMoves(sq, r, c, p, us, capturesOnly, moves); break;
+          case 'n': this._stepMoves(sq, r, c, p, us, KNIGHT, capturesOnly, moves); break;
+          case 'b': this._slideMoves(sq, r, c, p, us, DIAG, capturesOnly, moves); break;
+          case 'r': this._slideMoves(sq, r, c, p, us, ORTHO, capturesOnly, moves); break;
+          case 'q': this._slideMoves(sq, r, c, p, us, ALL_DIRS, capturesOnly, moves); break;
+          case 'k':
+            this._stepMoves(sq, r, c, p, us, KING, capturesOnly, moves);
+            if (!capturesOnly) this._castleMoves(sq, p, us, moves);
+            break;
+        }
+      }
+      return moves;
+    }
+
+    _pawnMoves(from, r, c, piece, us, capturesOnly, moves) {
+      const b = this.board;
+      const dir = us === 'w' ? -1 : 1;
+      const startRow = us === 'w' ? 6 : 1;
+      const lastRow = us === 'w' ? 0 : 7;
+      const r1 = r + dir;
+      if (r1 < 0 || r1 > 7) return;
+
+      const add = (to, captured) => {
+        if ((to >> 3) === lastRow) {
+          for (const promotion of PROMOTIONS) moves.push({ from, to, piece, captured, promotion });
+        } else {
+          moves.push({ from, to, piece, captured });
+        }
+      };
+
+      const one = r1 * 8 + c;
+      if (!b[one]) {
+        // Quiet pushes are skipped in captures-only mode, except promotions.
+        if (!capturesOnly || r1 === lastRow) add(one, null);
+        const two = one + dir * 8;
+        if (!capturesOnly && r === startRow && !b[two]) {
+          moves.push({ from, to: two, piece, captured: null, flag: 'double' });
+        }
+      }
+      for (const dc of [-1, 1]) {
+        const cc = c + dc;
+        if (cc < 0 || cc > 7) continue;
+        const to = r1 * 8 + cc;
+        const target = b[to];
+        if (target && colorOf(target) !== us) add(to, target);
+        else if (!target && to === this.ep) {
+          moves.push({ from, to, piece, captured: us === 'w' ? 'p' : 'P', flag: 'ep' });
+        }
+      }
+    }
+
+    _stepMoves(from, r, c, piece, us, offsets, capturesOnly, moves) {
+      const b = this.board;
+      for (const [dr, dc] of offsets) {
+        const rr = r + dr, cc = c + dc;
+        if (!onBoard(rr, cc)) continue;
+        const to = rr * 8 + cc;
+        const target = b[to];
+        if (!target) { if (!capturesOnly) moves.push({ from, to, piece, captured: null }); }
+        else if (colorOf(target) !== us) moves.push({ from, to, piece, captured: target });
+      }
+    }
+
+    _slideMoves(from, r, c, piece, us, dirs, capturesOnly, moves) {
+      const b = this.board;
+      for (const [dr, dc] of dirs) {
+        let rr = r + dr, cc = c + dc;
+        while (onBoard(rr, cc)) {
+          const to = rr * 8 + cc;
+          const target = b[to];
+          if (!target) {
+            if (!capturesOnly) moves.push({ from, to, piece, captured: null });
+          } else {
+            if (colorOf(target) !== us) moves.push({ from, to, piece, captured: target });
+            break;
+          }
+          rr += dr; cc += dc;
+        }
+      }
+    }
+
+    _castleMoves(from, piece, us, moves) {
+      const b = this.board, them = opposite(us), rights = this.castling;
+      const safe = (...sqs) => sqs.every((s) => !this.isAttacked(s, them));
+      if (us === 'w') {
+        if (from !== 60) return;
+        if ((rights & 1) && !b[61] && !b[62] && b[63] === 'R' && safe(60, 61, 62)) {
+          moves.push({ from, to: 62, piece, captured: null, flag: 'K' });
+        }
+        if ((rights & 2) && !b[59] && !b[58] && !b[57] && b[56] === 'R' && safe(60, 59, 58)) {
+          moves.push({ from, to: 58, piece, captured: null, flag: 'Q' });
+        }
+      } else {
+        if (from !== 4) return;
+        if ((rights & 4) && !b[5] && !b[6] && b[7] === 'r' && safe(4, 5, 6)) {
+          moves.push({ from, to: 6, piece, captured: null, flag: 'K' });
+        }
+        if ((rights & 8) && !b[3] && !b[2] && !b[1] && b[0] === 'r' && safe(4, 3, 2)) {
+          moves.push({ from, to: 2, piece, captured: null, flag: 'Q' });
+        }
+      }
+    }
+
+    /** Legal moves for the side to move. `capturesOnly` also includes promotions. */
+    moves(capturesOnly = false) {
+      const us = this.turn, them = opposite(us);
+      const legal = [];
+      for (const m of this._pseudoMoves(capturesOnly)) {
+        this._make(m);
+        if (!this.isAttacked(this.kingSquare(us), them)) legal.push(m);
+        this._unmake();
+      }
+      return legal;
+    }
+
+    // ---- Make / unmake (fast, used by search) -----------------------------
+
+    _make(m) {
+      const b = this.board, us = this.turn;
+      this.history.push({ m, castling: this.castling, ep: this.ep, half: this.half, full: this.full });
+
+      b[m.from] = null;
+      b[m.to] = m.promotion ? (us === 'w' ? m.promotion.toUpperCase() : m.promotion) : m.piece;
+      if (m.flag === 'ep') {
+        b[m.to + (us === 'w' ? 8 : -8)] = null;
+      } else if (m.flag === 'K') {
+        b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = null;
+      } else if (m.flag === 'Q') {
+        b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = null;
+      }
+
+      this.castling &= RIGHTS_MASK[m.from] & RIGHTS_MASK[m.to];
+      this.ep = m.flag === 'double' ? (m.from + m.to) >> 1 : -1;
+      this.half = m.piece === 'p' || m.piece === 'P' || m.captured ? 0 : this.half + 1;
+      if (us === 'b') this.full++;
+      this.turn = opposite(us);
+    }
+
+    _unmake() {
+      const u = this.history.pop();
+      if (!u) return null;
+      const m = u.m, b = this.board;
+      this.turn = opposite(this.turn);
+      const us = this.turn;
+
+      b[m.from] = m.piece;
+      if (m.flag === 'ep') {
+        b[m.to] = null;
+        b[m.to + (us === 'w' ? 8 : -8)] = m.captured;
+      } else {
+        b[m.to] = m.captured;
+      }
+      if (m.flag === 'K') {
+        b[m.to + 1] = b[m.to - 1]; b[m.to - 1] = null;
+      } else if (m.flag === 'Q') {
+        b[m.to - 2] = b[m.to + 1]; b[m.to + 1] = null;
+      }
+
+      this.castling = u.castling;
+      this.ep = u.ep;
+      this.half = u.half;
+      this.full = u.full;
+      return m;
+    }
+
+    // ---- Public game API --------------------------------------------------
+
+    /**
+     * Play a move given as { from, to, promotion? }. Returns the full move
+     * (with .san) or null if illegal.
+     */
+    move(input) {
+      const legal = this.moves();
+      const promo = input.promotion || null;
+      const m = legal.find((x) => x.from === input.from && x.to === input.to && (x.promotion || null) === promo);
+      if (!m) return null;
+      let san = this._sanBase(m, legal);
+      this._make(m);
+      if (this.inCheck()) san += this.moves().length ? '+' : '#';
+      this.sanHistory.push(san);
+      this.keys.push(this.positionKey());
+      return Object.assign({}, m, { san });
+    }
+
+    undo() {
+      if (!this.sanHistory.length) return null;
+      this.sanHistory.pop();
+      this.keys.pop();
+      return this._unmake();
+    }
+
+    lastMove() {
+      return this.history.length ? this.history[this.history.length - 1].m : null;
+    }
+
+    _sanBase(m, legal) {
+      if (m.flag === 'K') return 'O-O';
+      if (m.flag === 'Q') return 'O-O-O';
+      const type = m.piece.toLowerCase();
+      const file = 'abcdefgh'[m.from & 7];
+      let s = '';
+      if (type === 'p') {
+        if (m.captured) s += file + 'x';
+        s += sqName(m.to);
+        if (m.promotion) s += '=' + m.promotion.toUpperCase();
+        return s;
+      }
+      s = type.toUpperCase();
+      const rivals = legal.filter((o) => o.piece === m.piece && o.to === m.to && o.from !== m.from);
+      if (rivals.length) {
+        const sameFile = rivals.some((o) => (o.from & 7) === (m.from & 7));
+        const sameRank = rivals.some((o) => (o.from >> 3) === (m.from >> 3));
+        if (!sameFile) s += file;
+        else if (!sameRank) s += 8 - (m.from >> 3);
+        else s += sqName(m.from);
+      }
+      if (m.captured) s += 'x';
+      return s + sqName(m.to);
+    }
+
+    insufficientMaterial() {
+      const pieces = [];
+      for (let sq = 0; sq < 64; sq++) {
+        const p = this.board[sq];
+        if (p && p !== 'k' && p !== 'K') pieces.push({ t: p.toLowerCase(), sq });
+      }
+      if (!pieces.length) return true;
+      if (pieces.length === 1 && (pieces[0].t === 'n' || pieces[0].t === 'b')) return true;
+      if (pieces.every((x) => x.t === 'b')) {
+        const shade = (sq) => ((sq >> 3) + (sq & 7)) % 2;
+        return pieces.every((x) => shade(x.sq) === shade(pieces[0].sq));
+      }
+      return false;
+    }
+
+    /** { over, winner ('w' | 'b' | null), reason, check } */
+    status() {
+      const check = this.inCheck();
+      if (!this.moves().length) {
+        return check
+          ? { over: true, winner: opposite(this.turn), reason: 'checkmate', check }
+          : { over: true, winner: null, reason: 'stalemate', check };
+      }
+      if (this.half >= 100) return { over: true, winner: null, reason: 'the 50-move rule', check };
+      if (this.insufficientMaterial()) return { over: true, winner: null, reason: 'insufficient material', check };
+      const key = this.keys[this.keys.length - 1];
+      if (this.keys.filter((k) => k === key).length >= 3) {
+        return { over: true, winner: null, reason: 'threefold repetition', check };
+      }
+      return { over: false, winner: null, reason: null, check };
+    }
+
+    perft(depth) {
+      if (depth === 0) return 1;
+      const ms = this.moves();
+      if (depth === 1) return ms.length;
+      let n = 0;
+      for (const m of ms) { this._make(m); n += this.perft(depth - 1); this._unmake(); }
+      return n;
+    }
+  }
+
+  const api = { Chess, START_FEN, colorOf, opposite, sqName, sqIndex };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.ChessEngine = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
