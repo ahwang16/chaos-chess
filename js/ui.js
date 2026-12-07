@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
+  const { Chess, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
   const AI = window.ChessAI;
   const Schedule = window.ChessSchedule;
 
@@ -941,7 +941,7 @@
     const choice = colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
-    game = new Chess(START_FEN, { variant: variantSelect.value, houseArrest: arrestToggle.checked });
+    game = new Chess(null, { variant: variantSelect.value, houseArrest: arrestToggle.checked });
     const pick = scheduleChoice();
     flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
     rotSchedule = game.variant === 'rotate' ? Schedule.createSchedule(pick.mode, pick.every) : null;

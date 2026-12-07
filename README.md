@@ -96,6 +96,11 @@ Either:
   anything, it doesn't attack either: it never gives check, and a king may stand next to it or castle across
   its diagonals. With only bishops left besides the kings, the game is a draw by insufficient material. The
   bot knows bishops are weak here and searches with the rule.
+- **Frontier**: regular chess, but the starting rows are flipped: the pawns start on the back rank and the
+  knights, bishops, rooks, queen and king stand in front of them (the king on e2/e7). A pawn still on its
+  back rank may step one or two squares (en passant works as usual), and pawns promote on the far rank as
+  usual. Castling works as usual, but along the 2nd (or 7th) rank where the king and rooks start: O-O takes
+  the king to g2 and the rook to f2, O-O-O the king to c2 and the rook to d2.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -130,6 +135,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/catan.js (catan variant)
                  node tests/vatican.js (vatican variant)
                  node tests/vaticant.js (vatican't variant)
+                 node tests/frontier.js (frontier variant)
 ```
 
 ## Putting it on your GitHub Pages site

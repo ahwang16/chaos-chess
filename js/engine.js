@@ -60,6 +60,11 @@
  *             diagonals as usual, onto empty squares only. Since they can't
  *             capture, they don't attack anything either: they never give
  *             check, and kings may stand next to (or walk past) them.
+ *   frontier  regular chess from a flipped start (FRONTIER_FEN): the pawns
+ *             start on the back rank and the other pieces in front of them.
+ *             Pawns on their starting (back) rank may step one or two squares
+ *             (en passant as usual). Castling works as usual, but along
+ *             the 2nd/7th rank, where the king and rooks start.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -73,6 +78,8 @@
   'use strict';
 
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  // Frontier: the first two ranks swapped, so the pieces stand in front of the pawns.
+  const FRONTIER_FEN = 'pppppppp/rnbqkbnr/8/8/8/8/RNBQKBNR/PPPPPPPP w KQkq - 0 1';
 
   const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
   const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -150,6 +157,13 @@
       description: 'Regular chess, but bishops (marked ☮) can\'t capture: they move diagonally as usual, but ' +
         'only onto empty squares. Since they can\'t take anything, they don\'t give check either.',
     },
+    frontier: {
+      name: 'Frontier',
+      fen: FRONTIER_FEN,
+      description: 'The starting rows are flipped: the pawns start on the back rank, behind the knights, ' +
+        'bishops, rooks, queen and king. A pawn on its back rank may step one or two squares. Castling works as ' +
+        'usual, along the 2nd (or 7th) rank where the king and rooks start.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -172,6 +186,9 @@
   RIGHTS_MASK[7] = ~4 & 15;  // h8 rook
   RIGHTS_MASK[0] = ~8 & 15;  // a8 rook
   RIGHTS_MASK[4] = ~12 & 15; // e8 king
+  // Frontier: the king and rooks start one rank further in (e2, a2, h2 / e7, a7, h7).
+  const FRONTIER_RIGHTS_MASK = new Array(64).fill(15);
+  for (const [sq, m] of [[55, 1], [48, 2], [52, 3], [15, 4], [8, 8], [12, 12]]) FRONTIER_RIGHTS_MASK[sq] = ~m & 15;
 
   const isWhite = (p) => p >= 'A' && p <= 'Z';
   const colorOf = (p) => (isWhite(p) ? 'w' : 'b');
@@ -187,8 +204,10 @@
   const rotateSq = (sq, axis) => wrapSq((sq >> 3) + ROTATIONS[axis][0], (sq & 7) + ROTATIONS[axis][1]);
 
   class Chess {
-    constructor(fen = START_FEN, options = {}) {
+    constructor(fen, options = {}) {
       this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
+      // A variant with its own starting position (frontier) uses it by default.
+      if (fen == null) fen = VARIANTS[this.variant].fen || START_FEN;
       this.wrap = this.variant === 'wrap';
       this.kirby = this.variant === 'kirby';
       this.demotion = this.variant === 'demotion';
@@ -196,6 +215,8 @@
       this.houseArrest = this.catan && !!options.houseArrest;
       this.vatican = this.variant === 'vatican';
       this.vaticant = this.variant === 'vaticant';
+      this.frontier = this.variant === 'frontier';
+      this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : RIGHTS_MASK;
       this.load(fen);
     }
 
@@ -496,7 +517,8 @@
     _pawnMoves(from, r, c, piece, us, capturesOnly, moves) {
       const b = this.board;
       const dir = us === 'w' ? -1 : 1;
-      const startRow = us === 'w' ? 6 : 1;
+      // Frontier: pawns start on the back rank (and double-step from there).
+      const startRow = this.frontier ? (us === 'w' ? 7 : 0) : (us === 'w' ? 6 : 1);
       const lastRow = us === 'w' ? 0 : 7;
       const r1 = r + dir;
       if (this.demotion && this.demoted[from]) this._pawnBackMoves(from, r - dir, c, piece, us, capturesOnly, moves);
@@ -642,22 +664,15 @@
     _castleMoves(from, piece, us, moves) {
       const b = this.board, them = opposite(us), rights = this.castling;
       const safe = (...sqs) => sqs.every((s) => !this.isAttacked(s, them));
-      if (us === 'w') {
-        if (from !== 60) return;
-        if ((rights & 1) && !b[61] && !b[62] && b[63] === 'R' && safe(60, 61, 62)) {
-          moves.push({ from, to: 62, piece, captured: null, flag: 'K' });
-        }
-        if ((rights & 2) && !b[59] && !b[58] && !b[57] && b[56] === 'R' && safe(60, 59, 58)) {
-          moves.push({ from, to: 58, piece, captured: null, flag: 'Q' });
-        }
-      } else {
-        if (from !== 4) return;
-        if ((rights & 4) && !b[5] && !b[6] && b[7] === 'r' && safe(4, 5, 6)) {
-          moves.push({ from, to: 6, piece, captured: null, flag: 'K' });
-        }
-        if ((rights & 8) && !b[3] && !b[2] && !b[1] && b[0] === 'r' && safe(4, 3, 2)) {
-          moves.push({ from, to: 2, piece, captured: null, flag: 'Q' });
-        }
+      // The king's home square (e1/e8, or e2/e7 in frontier) and its rook.
+      const k = (us === 'w' ? 60 : 4) + (this.frontier ? (us === 'w' ? -8 : 8) : 0);
+      const R = us === 'w' ? 'R' : 'r', short = us === 'w' ? 1 : 4, long = us === 'w' ? 2 : 8;
+      if (from !== k) return;
+      if ((rights & short) && !b[k + 1] && !b[k + 2] && b[k + 3] === R && safe(k, k + 1, k + 2)) {
+        moves.push({ from, to: k + 2, piece, captured: null, flag: 'K' });
+      }
+      if ((rights & long) && !b[k - 1] && !b[k - 2] && !b[k - 3] && b[k - 4] === R && safe(k, k - 1, k - 2)) {
+        moves.push({ from, to: k - 2, piece, captured: null, flag: 'Q' });
       }
     }
 
@@ -718,7 +733,7 @@
         rec.unExtra = un[m.to - 2]; un[m.to - 2] = false;
       }
 
-      this.castling &= RIGHTS_MASK[m.from] & RIGHTS_MASK[m.to];
+      this.castling &= this.rightsMask[m.from] & this.rightsMask[m.to];
       this.ep = m.flag === 'double' ? (m.from + m.to) >> 1 : -1;
       // A demoted pawn stepping back is reversible, so it doesn't reset the 50-move count.
       this.half = ((m.piece === 'p' || m.piece === 'P') && !m.back) || m.captured ? 0 : this.half + 1;
@@ -773,7 +788,7 @@
       for (const sq of t.give) {
         b[sq] = null;
         un[sq] = false;
-        this.castling &= RIGHTS_MASK[sq];
+        this.castling &= this.rightsMask[sq];
       }
       b[t.to] = us === 'w' ? t.piece.toUpperCase() : t.piece.toLowerCase();
       this.board = b;
@@ -1107,7 +1122,7 @@
   /** Identifies a barter regardless of the order the pieces were offered in. */
   const barterKey = (t) => `${t.piece.toLowerCase()}@${t.to}:${t.give.slice().sort((a, b) => a - b).join(',')}`;
 
-  const api = { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  const api = { Chess, START_FEN, FRONTIER_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
