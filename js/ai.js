@@ -2,7 +2,10 @@
  * Chess bot: iterative-deepening negamax with alpha-beta pruning, quiescence
  * search on captures, MVV-LVA move ordering, and piece-square-table evaluation.
  *
- * ChessAI.bestMove(game, level) -> move   (level: 'easy' | 'medium' | 'hard')
+ * ChessAI.bestMove(game, level, options) -> move   (level: 'easy' | 'medium' | 'hard')
+ *   options.handOver: the mover is about to take over the other side (flip-flop
+ *   variant), so pick the move that is best for the opponent, unless it wins
+ *   on the spot.
  */
 (function (root) {
   'use strict';
@@ -193,7 +196,8 @@
     }).sort((a, b) => b.score - a.score);
   }
 
-  function bestMove(game, level = 'medium') {
+  function bestMove(game, level = 'medium', options = {}) {
+    const handOver = !!options.handOver;
     const cfg = LEVELS[level] || LEVELS.medium;
     const rootMoves = orderMoves(game.moves());
     if (!rootMoves.length) return null;
@@ -214,7 +218,16 @@
           const n = noise.get(m);
           game._make(m);
           // Window shifted by this move's noise so pruning stays correct.
-          const s = -search(depth - 1, -Infinity, -(alpha - n), 1) + n;
+          let s;
+          if (!handOver) {
+            s = -search(depth - 1, -Infinity, -(alpha - n), 1) + n;
+          } else if (game.moves().length === 0) {
+            // The game ends before the sides swap: mate wins, stalemate draws.
+            s = (game.inCheck() ? MATE : 0) + n;
+          } else {
+            // Score from the opponent's side, which this player is about to take over.
+            s = search(depth - 1, alpha - n, Infinity, 1) + n;
+          }
           game._unmake();
           if (s > iterScore) { iterScore = s; iterBest = m; }
           if (s > alpha) alpha = s;

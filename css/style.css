@@ -205,9 +205,18 @@ body {
   font-weight: 600;
 }
 .status.over { color: var(--bg); background: var(--accent); }
+.status.swapped { animation: swap-flash 1.2s ease-out; }
+@keyframes swap-flash {
+  0% { color: var(--bg); background: var(--accent); }
+  100% { color: var(--text); background: var(--panel-2); }
+}
+.flip-info { margin: -6px 0 0; font-size: 13px; color: var(--accent); }
+
+.flip-settings { display: flex; gap: 10px; }
+.flip-settings[hidden], .controls label[hidden] { display: none; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 10px; }
-.controls label.wide { flex-basis: 100%; }
+.controls .wide { flex-basis: 100%; }
 .controls label {
   flex: 1;
   display: flex;
@@ -219,7 +228,7 @@ body {
   letter-spacing: 0.5px;
 }
 
-select, button {
+select, button, input {
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -228,7 +237,8 @@ select, button {
   border-radius: 6px;
   padding: 8px 10px;
 }
-select { text-transform: none; letter-spacing: 0; }
+select, input { text-transform: none; letter-spacing: 0; }
+input[type="number"] { width: 100%; box-sizing: border-box; }
 
 .variant-info { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 button { cursor: pointer; }
@@ -259,6 +269,9 @@ button.primary:hover { background: #f0c45c; }
 .moves li:nth-child(even) { background: rgba(255, 255, 255, 0.03); }
 .moves .num { color: var(--muted); }
 .moves .current { color: var(--accent); font-weight: 700; }
+.moves li.swap { border-bottom: 1px dashed var(--accent); }
+.moves li.swap::after { content: '⇄'; position: absolute; right: 10px; color: var(--accent); }
+.moves li { position: relative; }
 
 @media (max-width: 720px) {
   .panel { margin-top: 0; width: var(--size); }

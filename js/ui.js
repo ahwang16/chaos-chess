@@ -6,6 +6,7 @@
 
   const { Chess, START_FEN, VARIANTS, colorOf, opposite } = window.ChessEngine;
   const AI = window.ChessAI;
+  const FlipFlop = window.ChessFlipFlop;
 
   // Solid glyphs for both colors (styled via CSS); ︎ stops the pawn
   // rendering as an emoji on some platforms.
@@ -22,6 +23,11 @@
   const levelSelect = $('levelSelect');
   const variantSelect = $('variantSelect');
   const variantInfo = $('variantInfo');
+  const flipSettings = $('flipSettings');
+  const flipMode = $('flipMode');
+  const flipEvery = $('flipEvery');
+  const flipEveryLabel = $('flipEveryLabel');
+  const flipInfo = $('flipInfo');
 
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
@@ -29,8 +35,11 @@
   const undoBtn = $('undoBtn');
 
   let game = new Chess();
-  let playerColor = 'w';
+  let startColor = 'w';    // the color the player starts the game with
+  let playerColor = 'w';   // the color the player controls right now
+  let flipped = false;     // board turned around by the Flip button
   let orientation = 'w';
+  let flipSchedule = null; // flip-flop variant: when the sides swap
   let selected = null;     // selected square index
   let selectedMoves = [];  // legal moves from the selected square
   let thinking = false;
@@ -56,9 +65,9 @@
       e.preventDefault();
       worker = null;
       if (pending) {
-        const done = pending.done;
+        const { done, options: pendingOptions } = pending;
         pending = null;
-        setTimeout(() => done(AI.bestMove(game, levelSelect.value)), 0);
+        setTimeout(() => done(AI.bestMove(game, levelSelect.value, pendingOptions)), 0);
       }
     };
   } catch (_) {
@@ -66,16 +75,48 @@
   }
 
   function requestBotMove(done) {
+    // Flip-flop: on the last move before a swap the bot plays for the side it takes over next.
+    const options = { handOver: !!flipSchedule && flipSchedule.isSwapPoint(game.sanHistory.length + 1) };
     if (worker) {
-      pending = { id: ++requestId, done };
-      worker.postMessage({ id: pending.id, snapshot: game.snapshot(), level: levelSelect.value });
+      pending = { id: ++requestId, done, options };
+      worker.postMessage({ id: pending.id, snapshot: game.snapshot(), level: levelSelect.value, options });
     } else {
       // Let the "thinking" status paint before the synchronous search.
-      setTimeout(() => done(AI.bestMove(game, levelSelect.value)), 30);
+      setTimeout(() => done(AI.bestMove(game, levelSelect.value, options)), 30);
     }
   }
 
+  // ---- Flip-flop sides ----------------------------------------------------
+
+  /** The player's color once `plies` moves have been played. */
+  function colorAt(plies) {
+    if (!flipSchedule) return startColor;
+    return flipSchedule.swapsBy(plies) % 2 ? opposite(startColor) : startColor;
+  }
+
+  /**
+   * The swap point the player hasn't seen yet: the sides swapped after the
+   * last move, or after the one before it (when the bot moved right after the
+   * swap). 0 if none.
+   */
+  function recentSwap() {
+    const n = game.sanHistory.length;
+    if (!flipSchedule || game.status().over) return 0;
+    if (n > 0 && flipSchedule.isSwapPoint(n)) return n;
+    if (n > 1 && flipSchedule.isSwapPoint(n - 1)) return n - 1;
+    return 0;
+  }
+  let flashedSwap = 0; // swap point the status already flashed for
+
+  function syncSides() {
+    // A move that ends the game ends it before any swap.
+    const n = game.sanHistory.length;
+    playerColor = colorAt(game.status().over ? Math.max(0, n - 1) : n);
+    orientation = flipped ? opposite(playerColor) : playerColor;
+  }
+
   function maybeBotMove() {
+    syncSides();
     if (game.turn === playerColor || game.status().over) return;
     thinking = true;
     render();
@@ -85,6 +126,7 @@
       thinking = false;
       if (move) game.move(move);
       render();
+      maybeBotMove(); // flip-flop: after a swap the bot may move again
     });
   }
 
@@ -94,6 +136,7 @@
     `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'} ${extra}">${GLYPH[p.toLowerCase()]}</span>`;
 
   function render() {
+    syncSides();
     const status = game.status();
     const last = game.lastMove();
     const checkSq = status.check ? game.kingSquare(game.turn) : -1;
@@ -121,6 +164,7 @@
     renderMoveList();
     renderPlayers();
     renderVariantInfo();
+    renderFlipInfo(status);
     undoBtn.disabled = thinking || game.sanHistory.length === 0;
   }
 
@@ -139,14 +183,46 @@
     } else {
       text = 'Bot to move.';
     }
+    const swap = recentSwap();
+    if (swap) text = `Sides switched! You are ${playerColor === 'w' ? 'White' : 'Black'} now. ${text}`;
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
+    // Flash once per swap (restarting the animation if one is still running).
+    if (swap && swap !== flashedSwap) {
+      statusEl.classList.remove('swapped');
+      void statusEl.offsetWidth;
+      statusEl.classList.add('swapped');
+    }
+    flashedSwap = swap;
   }
 
+  function renderFlipInfo(status) {
+    flipInfo.hidden = !flipSchedule || status.over;
+    if (flipInfo.hidden) return;
+    const n = game.sanHistory.length;
+    const left = flipSchedule.nextSwap(n) - n; // plies until the swap
+    flipInfo.textContent = left === 1
+      ? '⇄ Sides switch after this move.'
+      : `⇄ Sides switch in ${Math.ceil(left / 2)} move${left > 2 ? 's' : ''}.`;
+  }
+
+  /** Flip-flop settings as picked in the panel. */
+  const flipChoice = () => ({ mode: flipMode.value, every: FlipFlop.clampEvery(flipEvery.value) });
+  const flipLabel = ({ mode, every }) =>
+    mode === 'random' ? 'randomly every 1–5 moves' : `every ${every} move${every > 1 ? 's' : ''}`;
+
   function renderVariantInfo() {
+    const isFlip = variantSelect.value === 'flipflop';
+    flipSettings.hidden = !isFlip;
+    flipEveryLabel.hidden = flipMode.value === 'random';
+
     let text = VARIANTS[game.variant].description;
+    if (flipSchedule) text += ` Switching ${flipLabel(flipSchedule)}.`;
+    const pick = flipChoice();
     if (variantSelect.value !== game.variant) {
       text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[variantSelect.value].name} starts with the next new game.`;
+    } else if (flipSchedule && (pick.mode !== flipSchedule.mode || (pick.mode === 'fixed' && pick.every !== flipSchedule.every))) {
+      text += ` Switching ${flipLabel(pick)} starts with the next new game.`;
     }
     variantInfo.textContent = text;
   }
@@ -154,9 +230,11 @@
   function renderMoveList() {
     const sans = game.sanHistory;
     let html = '';
+    const swaps = new Set(flipSchedule ? flipSchedule.pointsUpTo(sans.length) : []);
     for (let i = 0; i < sans.length; i += 2) {
       const cur = (j) => (j === sans.length - 1 ? ' class="current"' : '');
-      html += `<li><span class="num">${i / 2 + 1}.</span><span${cur(i)}>${sans[i]}</span>` +
+      const swap = swaps.has(i + 2) ? ' class="swap" title="Sides switched"' : '';
+      html += `<li${swap}><span class="num">${i / 2 + 1}.</span><span${cur(i)}>${sans[i]}</span>` +
         `<span${cur(i + 1)}>${sans[i + 1] || ''}</span></li>`;
     }
     movesEl.innerHTML = html;
@@ -321,9 +399,11 @@
     pending = null;
     promoEl.hidden = true;
     const choice = colorSelect.value;
-    playerColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
-    orientation = playerColor;
+    startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
+    flipped = false;
     game = new Chess(START_FEN, { variant: variantSelect.value });
+    const pick = flipChoice();
+    flipSchedule = game.variant === 'flipflop' ? FlipFlop.createSchedule(pick.mode, pick.every) : null;
     clearSelection();
     render();
     maybeBotMove();
@@ -334,8 +414,9 @@
     gameToken++;
     promoEl.hidden = true;
     game.undo();
-    // Take back the bot's reply too, so it's the player's turn again.
-    if (game.turn !== playerColor && game.sanHistory.length) game.undo();
+    // Take back the bot's moves too, so it's the player's turn again (in
+    // flip-flop the bot can have moved twice in a row around a swap).
+    while (game.sanHistory.length && game.turn !== colorAt(game.sanHistory.length)) game.undo();
     clearSelection();
     render();
     maybeBotMove(); // e.g. player is black and undid back to the start
@@ -344,14 +425,20 @@
   $('newBtn').addEventListener('click', newGame);
   undoBtn.addEventListener('click', undo);
   $('flipBtn').addEventListener('click', () => {
-    orientation = opposite(orientation);
+    flipped = !flipped;
     render();
   });
   levelSelect.addEventListener('change', render);
-  variantSelect.addEventListener('change', () => {
+  const settingChanged = () => {
     // Switch right away if the game hasn't started; otherwise on the next new game.
     if (game.sanHistory.length === 0) newGame();
     else render();
+  };
+  variantSelect.addEventListener('change', settingChanged);
+  flipMode.addEventListener('change', settingChanged);
+  flipEvery.addEventListener('change', () => {
+    flipEvery.value = FlipFlop.clampEvery(flipEvery.value);
+    settingChanged();
   });
 
   newGame();

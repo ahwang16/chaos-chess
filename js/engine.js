@@ -11,6 +11,8 @@
  *             moved yet may not move (or attack) backwards, otherwise both kings
  *             would start in check through the back rank. Pawns only wrap
  *             sideways, when capturing.
+ *   flipflop  regular chess rules; the players swap sides every few moves
+ *             (the schedule lives in flipflop.js and the UI).
  *
  * Works as a classic <script> (exposes window.ChessEngine), inside a Web
  * Worker (self.ChessEngine), and in Node (module.exports).
@@ -34,6 +36,11 @@
       description: 'The board wraps around: pieces can leave one edge and come back on the opposite side ' +
         '(left/right and top/bottom), so a bishop on f1 can reach a4 through g2 and h3. ' +
         'A piece cannot move backwards until it has moved once. Pawns only wrap sideways when capturing.',
+    },
+    flipflop: {
+      name: 'Flip-flop',
+      description: 'Every few moves the players swap sides: you take over the bot\'s pieces and it takes over yours. ' +
+        'Sides switch after Black\'s move, so whoever just played Black moves again right away as White.',
     },
   };
 

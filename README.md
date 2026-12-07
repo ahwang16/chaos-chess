@@ -23,6 +23,13 @@ Either:
   A piece cannot move or attack backwards until it has moved once. Without that rule, both kings
   would start in check through their own back rank. Pawns wrap only sideways, when capturing
   (en passant too). Castling works as usual.
+- **Flip-flop**: regular rules, but every few moves you and the bot swap sides: you take over its
+  pieces and it takes over yours. Choose a fixed interval (every *N* full moves, default 3) or a
+  random one (1 to 5 moves, re-rolled after each switch). Sides switch after Black's move, so whoever
+  just played Black moves again right away as White. The panel counts down to the next switch, the
+  board turns around so your pieces stay at the bottom, and the move list marks each switch with ⇄.
+  The bot knows when a switch is coming: on its last move before one, it plays for the side it is
+  about to take over (unless it can win on the spot). You can do the same.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -43,10 +50,12 @@ index.html       page markup
 css/style.css    styles (board size and colors are CSS variables at the top)
 js/engine.js     rules (all variants): move generation, make/unmake, SAN, game status
 js/ai.js         bot: negamax + alpha-beta, quiescence search, piece-square tables
+js/flipflop.js   flip-flop variant: when the sides swap
 js/worker.js     runs the bot in a Web Worker so the UI stays responsive
 js/ui.js         rendering and input
 tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot sanity)
                  node tests/wrap.js   (wrap-around variant)
+                 node tests/flipflop.js (flip-flop variant)
 ```
 
 ## Putting it on your GitHub Pages site

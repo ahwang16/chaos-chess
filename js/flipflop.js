@@ -1,0 +1,61 @@
+/*
+ * Flip-flop variant: when the players swap sides.
+ *
+ * A "move" here is a full move (white and black). Sides swap after black's
+ * move, i.e. after an even number of plies, so the swap points are plies
+ * 2*n1, 2*n1 + 2*n2, ... where each n is the fixed interval or a fresh random
+ * 1-5. The schedule is drawn once per game and extended lazily, so undo never
+ * re-rolls it.
+ *
+ * ChessFlipFlop.createSchedule(mode, every, rng) -> schedule
+ *   mode: 'fixed' | 'random', every: interval for 'fixed', rng: () => [0, 1)
+ */
+(function (root) {
+  'use strict';
+
+  const DEFAULT_EVERY = 3;
+  const RANDOM_MIN = 1, RANDOM_MAX = 5;
+
+  const clampEvery = (n) => {
+    n = Math.floor(Number(n));
+    return Number.isFinite(n) && n >= 1 ? Math.min(n, 99) : DEFAULT_EVERY;
+  };
+
+  function createSchedule(mode = 'fixed', every = DEFAULT_EVERY, rng = Math.random) {
+    const random = mode === 'random';
+    every = clampEvery(every);
+    const gap = () => 2 * (random ? RANDOM_MIN + Math.floor(rng() * (RANDOM_MAX - RANDOM_MIN + 1)) : every);
+    const points = [gap()];
+    const extend = (ply) => {
+      while (points[points.length - 1] <= ply) points.push(points[points.length - 1] + gap());
+    };
+
+    return {
+      mode: random ? 'random' : 'fixed',
+      every,
+      /** Swap points (ply counts) up to and including `ply`. */
+      pointsUpTo(ply) {
+        extend(ply);
+        return points.filter((p) => p <= ply);
+      },
+      /** Do the sides swap right after ply number `ply` (1-based)? */
+      isSwapPoint(ply) {
+        extend(ply);
+        return points.includes(ply);
+      },
+      /** Number of swaps that have happened once `ply` plies are played. */
+      swapsBy(ply) {
+        return this.pointsUpTo(ply).length;
+      },
+      /** The first swap point after `ply` plies. */
+      nextSwap(ply) {
+        extend(ply);
+        return points.find((p) => p > ply);
+      },
+    };
+  }
+
+  const api = { createSchedule, clampEvery, DEFAULT_EVERY, RANDOM_MIN, RANDOM_MAX };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.ChessFlipFlop = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
