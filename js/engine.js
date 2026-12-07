@@ -17,9 +17,14 @@
  *             rotate()): the h-file wraps around to become the a-file and/or
  *             the 8th rank wraps around to become the 1st. When is up to the
  *             UI (schedule.js).
+ *   switcheroo regular chess rules, but before every move the pieces of the
+ *             side to move switch types (see switcheroo()): its pieces other
+ *             than the king stay where they are, but their types are shuffled
+ *             among them. The UI calls it before each move from White's
+ *             second move on (both first moves are standard).
  *
  * In every variant a king can never be captured. Normally that changes
- * nothing, but a shift can leave the player who just moved in check: the
+ * nothing, but a shift or switch can leave the player who just moved in check: the
  * other player then moves as usual, and the checked player must get out of
  * check on their next move.
  *
@@ -56,6 +61,15 @@
       description: 'Every few moves the board shifts, carrying the pieces along: the h-file wraps around to become ' +
         'the a-file, and/or the 8th rank wraps around to become the 1st. A pawn shifted onto its last rank ' +
         'becomes a queen. Shifts happen after Black\'s move and cancel castling rights. If a shift leaves ' +
+        'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
+        'then the checked player must get out of check.',
+    },
+    switcheroo: {
+      name: 'Switcheroo',
+      description: 'The game starts as standard chess, but from White\'s second move on, the pieces of the side ' +
+        'about to move switch types right before each move: they stay on their ' +
+        'squares, but their types (not the king) are shuffled, so a rook may become a knight and a pawn a ' +
+        'queen. You keep the same set of pieces, and pawns never land on the 1st or 8th rank. If a switch leaves ' +
         'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
         'then the checked player must get out of check.',
     },
@@ -107,6 +121,7 @@
       const g = new Chess(snap.fen, { variant: snap.variant });
       for (const m of snap.moves) {
         if (m.rotate) { g.rotate(m.rotate); continue; }
+        if (m.switch) { g.switchTo(m.switch.split('').map((p) => (p === '.' ? null : p))); continue; }
         if (!g.move(m)) throw new Error(`illegal move in snapshot: ${sqName(m.from)}${sqName(m.to)}`);
       }
       return g;
@@ -116,8 +131,11 @@
       return {
         variant: this.variant,
         fen: this.startFen,
-        moves: this.history.map(({ m, rotate }) =>
-        (rotate ? { rotate } : { from: m.from, to: m.to, promotion: m.promotion || null })),
+        moves: this.history.map(({ m, rotate, switched }) => {
+          if (rotate) return { rotate };
+          if (switched) return { switch: switched.map((p) => p || '.').join('') };
+          return { from: m.from, to: m.to, promotion: m.promotion || null };
+        }),
       };
     }
 
@@ -495,10 +513,20 @@
       this.ep = -1;
     }
 
+    /**
+     * Put new piece types on the board (switcheroo variant): see switchTo().
+     * Castling rights stay; castling needs a rook on the corner, as always.
+     * Undone by _unmake().
+     */
+    _switch(board) {
+      this.history.push({ switched: board, board: this.board, unmoved: this.unmoved, castling: this.castling, ep: this.ep });
+      this.board = board.slice();
+    }
+
     _unmake() {
       const u = this.history.pop();
       if (!u) return null;
-      if (u.rotate) {
+      if (u.rotate || u.switched) {
         this.board = u.board;
         this.unmoved = u.unmoved;
         this.castling = u.castling;
@@ -560,10 +588,66 @@
       this.keys.push(this.positionKey());
     }
 
-    /** Takes back the last move, and any board shift that followed it. */
+    /**
+     * A random switch of piece types (switcheroo variant), as a new board: the
+     * pieces of the side to move other than the king are dealt back out to the
+     * squares they occupy in a random order. Pawns never go to the 1st or 8th
+     * rank (the pieces there are never pawns, so there are always enough others).
+     */
+    randomSwitch(rng = Math.random) {
+      const b = this.board.slice();
+      for (const color of [this.turn]) {
+        const squares = [];
+        for (let sq = 0; sq < 64; sq++) {
+          const p = b[sq];
+          if (p && colorOf(p) === color && p.toLowerCase() !== 'k') squares.push(sq);
+        }
+        const types = squares.map((sq) => b[sq]);
+        for (let i = types.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [types[i], types[j]] = [types[j], types[i]];
+        }
+        // Back-rank squares first, each taking the first non-pawn left.
+        const edge = (sq) => sq < 8 || sq >= 56;
+        for (const sq of squares.filter(edge).concat(squares.filter((s) => !edge(s)))) {
+          let i = edge(sq) ? types.findIndex((p) => p.toLowerCase() !== 'p') : 0;
+          if (i < 0) i = 0;
+          b[sq] = types.splice(i, 1)[0];
+        }
+      }
+      return b;
+    }
+
+    /**
+     * Switch piece types (switcheroo variant), recorded in the history like a
+     * move. `board` may only change the types of the side to move's pieces,
+     * and not its king: same squares, same colors, the other side untouched.
+     * (So en passant needs no care: the pawn that could be taken never changes.)
+     */
+    switchTo(board) {
+      for (let sq = 0; sq < 64; sq++) {
+        const a = this.board[sq], p = board[sq];
+        if (a === p) continue;
+        if (!a || !p || colorOf(a) !== this.turn || colorOf(p) !== this.turn ||
+            a.toLowerCase() === 'k' || p.toLowerCase() === 'k') {
+          throw new Error(`bad switch at ${sqName(sq)}`);
+        }
+      }
+      this._switch(board);
+      this.keys.push(this.positionKey());
+    }
+
+    /** Random switch of piece types (switcheroo variant). Returns the old board. */
+    switcheroo(rng = Math.random) {
+      const before = this.board.slice();
+      this.switchTo(this.randomSwitch(rng));
+      return before;
+    }
+
+    /** Takes back the last move, and any board shift or switch that followed it. */
     undo() {
       if (!this.sanHistory.length) return null;
-      while (this.history[this.history.length - 1].rotate) {
+      while (this.history[this.history.length - 1].rotate || this.history[this.history.length - 1].switched) {
         this._unmake();
         this.keys.pop();
       }
@@ -578,6 +662,7 @@
       for (let i = this.history.length - 1; i >= 0; i--) {
         const h = this.history[i];
         if (h.rotate) { shifts.unshift(h.rotate); continue; }
+        if (h.switched) continue;
         let { from, to } = h.m;
         for (const axis of shifts) { from = rotateSq(from, axis); to = rotateSq(to, axis); }
         return Object.assign({}, h.m, { from, to });

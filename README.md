@@ -39,6 +39,14 @@ Either:
   the player who just moved in check: kings are never captured, so the other player moves as usual
   and the checked player must then get out of check (or is mated). A shift can also give check or
   mate by itself. The bot looks at the position after the shift when choosing its last move before one.
+- **Switcheroo**: starts as standard chess, but once both sides have made their first move, the pieces
+  of the side about to move switch types right before each move (first before White's second move). Every piece stays on its square, but your
+  pieces other than the king are shuffled: a rook may become a knight, a pawn a queen. You keep the same
+  set of pieces (so the material balance never changes), the other side's pieces stay as they are, and
+  pawns never land on the 1st or 8th rank. Changed pieces spin as they switch. Castling needs a rook on
+  the corner as usual. A switch can leave the side that just moved in check: kings are never captured,
+  so the switched side moves as usual and the checked side must then get out of check. The bot
+  sees its own switched pieces before choosing its move, but can't predict later switches.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -66,6 +74,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/wrap.js   (wrap-around variant)
                  node tests/flipflop.js (flip-flop variant)
                  node tests/rotate.js (rotating variant)
+                 node tests/switcheroo.js (switcheroo variant)
 ```
 
 ## Putting it on your GitHub Pages site

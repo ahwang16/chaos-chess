@@ -15,6 +15,8 @@
   const AXIS_NAMES = { cols: 'columns (h → a)', rows: 'rows (8 → 1)', both: 'rows and columns' };
   const SHIFT_PAUSE = 250; // ms to show the move before the board shifts
   const SHIFT_MS = 700;    // shift animation
+  const SWITCH_MS = 600;   // switcheroo animation
+  const BOT_PAUSE = 700;   // switcheroo: ms to show the bot's move, and the bot's switched pieces
 
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board');
@@ -48,7 +50,7 @@
   let flipSchedule = null; // flip-flop variant: when the sides swap
   let rotSchedule = null;  // rotating variant: when the board shifts...
   let rotAxis = 'cols';    // ...and which way (ROTATIONS key)
-  let animating = false;   // a board shift is being shown
+  let animating = false;   // a board shift or piece switch is being shown
   let selected = null;     // selected square index
   let selectedMoves = [];  // legal moves from the selected square
   let thinking = false;
@@ -146,11 +148,14 @@
 
   // ---- Rotating board -----------------------------------------------------
 
-  /** After any move: shift the board if a shift is due, then let the bot move. */
+  /** After any move: shift the board or switch the pieces if due, then let the bot move. */
   function advance() {
-    // A move that ends the game ends it before any shift.
+    // A move that ends the game ends it before any shift or switch.
     const n = game.sanHistory.length;
-    if (rotSchedule && rotSchedule.isSwapPoint(n) && !game.status().over) shiftBoard(maybeBotMove);
+    if (game.status().over) maybeBotMove();
+    else if (rotSchedule && rotSchedule.isSwapPoint(n)) shiftBoard(maybeBotMove);
+    // Switcheroo: both sides make their first move as in standard chess.
+    else if (game.variant === 'switcheroo' && n >= 2) switchPieces(maybeBotMove);
     else maybeBotMove();
   }
 
@@ -174,6 +179,47 @@
         done();
       }, still ? 0 : SHIFT_MS);
     }, still ? 0 : SHIFT_PAUSE);
+  }
+
+  // ---- Switcheroo ---------------------------------------------------------
+
+  function switchPieces(done) {
+    const token = gameToken;
+    const still = reducedMotion();
+    const mine = game.turn === playerColor; // the player's pieces switch (so the bot just moved)
+    animating = true;
+    render();
+    setTimeout(() => {
+      if (token !== gameToken) return;
+      const before = game.switcheroo();
+      render();
+      if (!still) {
+        // Spin each piece that changed type, showing the old type until halfway.
+        for (let sq = 0; sq < 64; sq++) {
+          if (before[sq] === game.board[sq]) continue;
+          const pieceEl = boardEl.querySelector(`[data-sq="${sq}"] .piece`);
+          pieceEl.textContent = GLYPH[before[sq].toLowerCase()];
+          pieceEl.animate([
+            { transform: 'rotateY(0deg) scale(1)' },
+            { transform: 'rotateY(90deg) scale(1.15)' },
+          ], { duration: SWITCH_MS / 2, easing: 'ease-in' }).onfinish = () => {
+            pieceEl.textContent = GLYPH[game.board[sq].toLowerCase()];
+            pieceEl.animate([
+              { transform: 'rotateY(-90deg) scale(1.15)' },
+              { transform: 'rotateY(0deg) scale(1)' },
+            ], { duration: SWITCH_MS / 2, easing: 'ease-out' });
+          };
+        }
+      }
+      setTimeout(() => {
+        if (token !== gameToken) return;
+        animating = false;
+        render();
+        // Let the player see the bot's new pieces before it moves.
+        if (mine) done();
+        else setTimeout(() => { if (token === gameToken) done(); }, BOT_PAUSE);
+      }, still ? 0 : SWITCH_MS);
+    }, mine ? BOT_PAUSE : still ? 0 : SHIFT_PAUSE); // let the player see the bot's move first
   }
 
   /**
@@ -222,9 +268,9 @@
     return 0;
   }
 
-  /** King of the player who just moved, if a shift left it in check. -1 if none. */
+  /** King of the player who just moved, if a shift or switch left it in check. -1 if none. */
   function exposedKing() {
-    if (!rotSchedule) return -1;
+    if (!rotSchedule && game.variant !== 'switcheroo') return -1;
     const k = game.kingSquare(opposite(game.turn));
     return game.isAttacked(k, game.turn) ? k : -1;
   }
@@ -278,7 +324,8 @@
         text = `Draw by ${status.reason}.`;
       }
     } else if (animating) {
-      text = 'The board is shifting…';
+      text = rotSchedule ? 'The board is shifting…'
+        : game.turn === playerColor ? 'Your pieces are switching…' : 'The bot\'s pieces are switching…';
     } else if (thinking) {
       text = 'Bot is thinking…';
     } else if (game.turn === playerColor) {
@@ -291,9 +338,10 @@
     const shift = recentShift();
     if (shift) text = `The board shifted! ${text}`;
     if (!status.over && exposedKing() >= 0) {
+      const event = rotSchedule ? 'shift' : 'switch';
       text += opposite(game.turn) === playerColor
-        ? ' Your king is in check after the shift: get it out after the bot\'s move.'
-        : ' The bot\'s king is in check after the shift: it must get out after your move.';
+        ? ` Your king is in check after the ${event}: get it out after the bot's move.`
+        : ` The bot's king is in check after the ${event}: it must get out after your move.`;
     }
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
