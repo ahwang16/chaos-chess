@@ -362,6 +362,57 @@ button.primary:hover { background: #f0c45c; }
   letter-spacing: 0.5px;
 }
 
+/* ---- Catan houses ---------------------------------------------------- */
+
+/* The house sits under the piece; a jailed piece gets bars over it. */
+.house, .bars {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  pointer-events: none;
+}
+.house path { stroke-width: 4; stroke-linejoin: round; }
+.house.white path { fill: rgba(255, 252, 244, 0.6); stroke: #3a3226; }
+.house.black path { fill: rgba(28, 28, 28, 0.5); stroke: #0d0d0d; }
+.bars { z-index: 2; }
+.bars path { fill: none; stroke-width: 5; stroke-linecap: round; opacity: 0.8; }
+.bars.white path { stroke: #fbfaf7; filter: drop-shadow(0 0 1px #222); }
+.bars.black path { stroke: #1c1c1c; }
+.sq.house-target { cursor: pointer; }
+.sq.house-target::after {
+  content: "";
+  inset: 6%;
+  border: calc(var(--sq) * 0.05) dashed rgba(180, 90, 20, 0.85);
+  border-radius: 8%;
+  z-index: 3;
+}
+
+.houses[hidden] { display: none; }
+.houses {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel-2);
+  border-radius: 6px;
+  border-left: 3px solid var(--accent);
+}
+.houses button[aria-pressed="true"] { background: var(--accent); color: #1d1d1d; border-color: var(--accent); }
+.houses-msg { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+.controls label.toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+.controls label.toggle input { width: auto; margin: 0; }
+
 @media (max-width: 720px) {
   .panel { margin-top: 0; width: var(--size); }
 }

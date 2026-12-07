@@ -121,13 +121,19 @@
       const white = p < 'a';
       const t = white ? p.toLowerCase() : p;
       const idx = white ? sq : sq ^ 56;
-      const v = VALUE[t] + (t === 'k' ? kingTable[idx] : PST[t][idx]);
+      let v = VALUE[t] + (t === 'k' ? kingTable[idx] : PST[t][idx]);
+      if (game.catan && game.houses[sq] && t !== 'k') {
+        // Catan: a piece in its own house is safe; a jailed one is nearly
+        // useless (stuck, can't attack) but can't be captured either.
+        v = game.houses[sq] === (white ? 'w' : 'b') ? v + (VALUE[t] >> 5) : VALUE[t] >> 2;
+      }
       score += white ? v : -v;
     }
     return game.turn === 'w' ? score : -score;
   }
 
   function orderScore(m) {
+    if (m.house) return -1; // catan: house moves after the regular ones
     let s = 0;
     if (m.captured) s += 10 * VALUE[m.captured.toLowerCase()] - VALUE[m.piece.toLowerCase()] + 1000;
     if (m.promotion) s += VALUE[m.promotion] + 900;
@@ -366,7 +372,7 @@
   function runTask(game, req) {
     if (req.task === 'judge') return { accept: judgeBarter(game, req.barter, req.level) };
     const m = bestMove(game, req.level, req.options || {});
-    const move = m && { from: m.from, to: m.to, promotion: m.promotion || null };
+    const move = m && { from: m.from, to: m.to, promotion: m.promotion || null, house: m.house || null };
     const barter = req.task === 'turn' ? findBarter(game, req.level, req.declined || []) : null;
     return { move, barter };
   }

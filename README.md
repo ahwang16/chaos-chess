@@ -73,6 +73,18 @@ Either:
   diagonally backwards (no double step or en passant backwards). One that walks back to its 2nd rank can
   double-step again. Backward steps don't reset the 50-move count. The demoted piece spins into a pawn,
   and the move list marks a demotion with `=P` (e.g. `Rxa8=P`). The bot knows the rule and searches with it.
+- **Ca-chess** (Catan chess): regular chess, plus houses. On your turn, instead of moving, you can click **Build a house** and
+  pick a square one of your pieces can see (any square it attacks, including squares your own pieces stand
+  on, so you can build under a piece you defend), or **Destroy a house** and pick any house one of your pieces
+  can see. A piece in a house can't be captured, pieces can't land in the other side's houses, and you can't
+  build on the other side's pieces. Houses don't block anything: pieces jump over them (a piece standing in
+  one still blocks as usual). Houses also don't protect a king from check, otherwise a king in a house could
+  never be mated. With **House arrest** on (off by default), pieces may enter the other side's empty houses
+  and you may build houses on the other side's pieces, but a piece in the other side's house is jailed (drawn
+  behind bars): it can't move or attack until the house is destroyed, and it can't be captured either.
+  Jailing a piece that gives check gets you out of check. The move list writes `⌂e4` for building on e4 and
+  `x⌂e4` for destroying the house there. House moves don't reset the 50-move count. The bot builds,
+  destroys and jails too.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -104,6 +116,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/monopoly.js (monopoly variant)
                  node tests/kirby.js (kirby variant)
                  node tests/demotion.js (demotion variant)
+                 node tests/catan.js (catan variant)
 ```
 
 ## Putting it on your GitHub Pages site

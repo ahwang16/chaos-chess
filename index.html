@@ -46,6 +46,14 @@
         </div>
       </div>
 
+      <div class="houses" id="houses" hidden>
+        <div class="buttons">
+          <button id="buildBtn" aria-pressed="false">Build a house</button>
+          <button id="destroyBtn" aria-pressed="false">Destroy a house</button>
+        </div>
+        <p class="houses-msg" id="housesMsg"></p>
+      </div>
+
       <div class="controls">
         <label class="wide">Variant
           <select id="variantSelect"></select>
@@ -56,6 +64,9 @@
             <option value="rows">Rows (8 → 1)</option>
             <option value="both">Both</option>
           </select>
+        </label>
+        <label class="wide toggle" id="arrestLabel" hidden>
+          <input type="checkbox" id="arrestToggle"> House arrest
         </label>
         <div class="schedule-settings wide" id="scheduleSettings" hidden>
           <label><span id="scheduleModeText">Switch sides</span>

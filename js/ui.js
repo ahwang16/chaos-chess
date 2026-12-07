@@ -47,6 +47,12 @@
   const barterMsg = $('barterMsg');
   const barterOk = $('barterOk');
   const barterCancel = $('barterCancel');
+  const arrestLabel = $('arrestLabel');
+  const arrestToggle = $('arrestToggle');
+  const housesEl = $('houses');
+  const buildBtn = $('buildBtn');
+  const destroyBtn = $('destroyBtn');
+  const housesMsg = $('housesMsg');
 
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
@@ -74,6 +80,8 @@
   let declined = [];       // barterKeys of bot offers the player turned down
   let barterNote = null;   // { text, ply }: shown in the status until the next move
   let considering = null;  // the player's offer the bot is thinking about
+  // Catan houses
+  let houseMode = null;    // 'build' | 'destroy' while the player picks a square
 
   // ---- Bot (Web Worker when available, otherwise on the main thread) ------
 
@@ -528,6 +536,58 @@
     render();
   });
 
+  // ---- Catan houses -------------------------------------------------------
+
+  /** The player's house moves of one kind ('build' | 'destroy'). */
+  const houseMoves = (kind) => (game.catan && canPlayerMove() ? game.moves().filter((m) => m.house === kind) : []);
+
+  function toggleHouseMode(kind) {
+    if (!canPlayerMove()) return;
+    houseMode = houseMode === kind ? null : kind;
+    selected = null;
+    selectedMoves = [];
+    render();
+  }
+
+  function renderHouses() {
+    housesEl.hidden = !game.catan;
+    if (!game.catan) return;
+    const counts = { build: houseMoves('build').length, destroy: houseMoves('destroy').length };
+    if (houseMode && !counts[houseMode]) houseMode = null;
+    for (const [btn, kind] of [[buildBtn, 'build'], [destroyBtn, 'destroy']]) {
+      btn.disabled = !counts[kind];
+      btn.setAttribute('aria-pressed', String(houseMode === kind));
+    }
+    const own = game.houses.filter((h) => h === playerColor).length;
+    const theirs = game.houses.filter((h) => h && h !== playerColor).length;
+    if (houseMode === 'build') {
+      housesMsg.textContent = 'Click a highlighted square to build a house there (squares your pieces can see). ' +
+        'Click the button again to cancel.';
+    } else if (houseMode === 'destroy') {
+      housesMsg.textContent = 'Click a highlighted house to destroy it. Click the button again to cancel.';
+    } else {
+      housesMsg.textContent = `Instead of moving, build or destroy a house. You have ${own} house${own === 1 ? '' : 's'}, ` +
+        `the bot has ${theirs}.`;
+    }
+  }
+
+  buildBtn.addEventListener('click', () => toggleHouseMode('build'));
+  destroyBtn.addEventListener('click', () => toggleHouseMode('destroy'));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && houseMode) { houseMode = null; render(); }
+  });
+
+  const HOUSE_PATH = 'M50 6 L94 44 H82 V94 H18 V44 H6 Z';
+  /** A house of `owner` on a square; `jailed`: it holds the other side's piece (drawn over it as bars). */
+  function houseHTML(owner, jailed) {
+    const cls = owner === 'w' ? 'white' : 'black';
+    return {
+      under: `<svg class="house ${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${HOUSE_PATH}"/></svg>`,
+      over: jailed ? `<svg class="bars ${cls}" viewBox="0 0 100 100" aria-hidden="true">` +
+        '<path d="M32 46V92M45 46V92M58 46V92M71 46V92M18 46H82"/></svg>' : '',
+    };
+  }
+
   // ---- Rendering ----------------------------------------------------------
 
   const pieceHTML = (p, extra = '') =>
@@ -540,6 +600,8 @@
     const checkSq = status.check ? game.kingSquare(game.turn) : -1;
     const exposedSq = status.over ? -1 : exposedKing();
     const targets = new Map(selectedMoves.map((m) => [m.to, m]));
+    // Catan: squares the player can build on / destroy a house on.
+    const houseTargets = new Set(houseMode ? houseMoves(houseMode).map((m) => m.to) : []);
     // Monopoly: the barter being put together, considered or offered.
     const shown = barterDraft || considering || (incoming && incoming.barter);
     const offered = new Set(shown ? shown.give : []);
@@ -555,10 +617,16 @@
       if (sq === checkSq) cls.push('check');
       if (sq === exposedSq) cls.push('exposed');
       if (targets.has(sq)) cls.push(targets.get(sq).captured ? 'capture' : 'target');
+      if (houseTargets.has(sq)) cls.push('house-target');
 
       const p = game.board[sq];
       // Demotion: demoted pawns (which can move backwards) get a marker.
       let inner = p ? pieceHTML(p, game.demoted[sq] ? 'demoted' : '') : '';
+      // Catan: the house goes under the piece, jail bars over it.
+      if (game.catan && game.houses[sq]) {
+        const h = houseHTML(game.houses[sq], game.isJailed(sq));
+        inner = h.under + inner + h.over;
+      }
       // The returning piece, previewed on its square (the side to move offers).
       if (shown && shown.piece && sq === shown.to) {
         inner += pieceHTML(game.turn === 'w' ? shown.piece.toUpperCase() : shown.piece, 'preview');
@@ -575,6 +643,7 @@
     renderVariantInfo();
     renderScheduleInfo(status);
     renderBarter();
+    renderHouses();
     undoBtn.disabled = thinking || animating || game.sanHistory.length === 0;
   }
 
@@ -594,6 +663,8 @@
       text = 'The bot offers you a trade: accept or decline?';
     } else if (barterDraft) {
       text = 'Put together your trade offer.';
+    } else if (houseMode && !thinking) {
+      text = houseMode === 'build' ? 'Pick a square for your house.' : 'Pick a house to destroy.';
     } else if (animating) {
       text = rotSchedule ? 'The board is shifting…'
         : game.turn === playerColor ? 'Your pieces are switching…' : 'The bot\'s pieces are switching…';
@@ -651,7 +722,10 @@
     scheduleModeText.textContent = v === 'rotate' ? 'When' : 'Switch sides';
     axisLabel.hidden = v !== 'rotate';
 
+    arrestLabel.hidden = v !== 'catan';
+
     let text = VARIANTS[game.variant].description;
+    if (game.houseArrest) text += ` ${VARIANTS.catan.arrest}`;
     if (flipSchedule) text += ` Switching ${scheduleLabel(flipSchedule)}.`;
     if (rotSchedule) text += ` Shifting ${AXIS_NAMES[rotAxis]} ${scheduleLabel(rotSchedule)}.`;
     const sched = flipSchedule || rotSchedule;
@@ -661,6 +735,8 @@
     } else if (sched && (pick.mode !== sched.mode || (pick.mode === 'fixed' && pick.every !== sched.every) ||
         (rotSchedule && axisSelect.value !== rotAxis))) {
       text += ' The new settings start with the next new game.';
+    } else if (game.catan && arrestToggle.checked !== game.houseArrest) {
+      text += ` House arrest ${arrestToggle.checked ? 'starts' : 'ends'} with the next new game.`;
     }
     variantInfo.textContent = text;
   }
@@ -711,12 +787,13 @@
 
   function select(sq) {
     selected = sq;
-    selectedMoves = game.moves().filter((m) => m.from === sq);
+    selectedMoves = game.moves().filter((m) => m.from === sq && !m.house);
   }
 
   function clearSelection() {
     selected = null;
     selectedMoves = [];
+    houseMode = null;
   }
 
   function tryMove(candidates) {
@@ -772,6 +849,15 @@
       return;
     }
     if (!canPlayerMove()) return;
+
+    // Catan: picking the square for a house move (anywhere else cancels).
+    if (houseMode) {
+      const m = houseMoves(houseMode).find((x) => x.to === sq);
+      if (m) playMove(m);
+      else { houseMode = null; render(); }
+      e.preventDefault();
+      return;
+    }
 
     // Clicking a highlighted target square completes the move.
     if (selected !== null) {
@@ -851,7 +937,7 @@
     const choice = colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
-    game = new Chess(START_FEN, { variant: variantSelect.value });
+    game = new Chess(START_FEN, { variant: variantSelect.value, houseArrest: arrestToggle.checked });
     const pick = scheduleChoice();
     flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
     rotSchedule = game.variant === 'rotate' ? Schedule.createSchedule(pick.mode, pick.every) : null;
@@ -898,6 +984,7 @@
   variantSelect.addEventListener('change', settingChanged);
   scheduleMode.addEventListener('change', settingChanged);
   axisSelect.addEventListener('change', settingChanged);
+  arrestToggle.addEventListener('change', settingChanged);
   scheduleEvery.addEventListener('change', () => {
     scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
     settingChanged();

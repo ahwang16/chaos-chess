@@ -38,6 +38,19 @@
  *             not promoted. Demoted pawns (tracked in `demoted`) can also move
  *             and capture one square backwards (no double step or en passant
  *             backwards). Moves that demote a piece carry `becomes`.
+ *   catan     regular chess, plus houses (tracked in `houses`: the owner's
+ *             color, or null). Instead of moving, the side to move may build a
+ *             house on a square one of its pieces sees (attacks, counting
+ *             squares its own pieces stand on) or destroy a house one of its
+ *             pieces sees. These are moves with `house: 'build' | 'destroy'`
+ *             and from = -1. A piece in a house can't be captured, and pieces
+ *             can't land in the other side's houses or build on its pieces.
+ *             Houses never block: pieces jump over them (the pieces in them
+ *             still block as usual), and they don't shield a king from check.
+ *             With { houseArrest: true }, pieces may land in the other side's
+ *             empty houses and houses may be built on the other side's pieces:
+ *             a piece in the other side's house is jailed, so it can't move or
+ *             attack until the house is destroyed.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -108,6 +121,15 @@
         'and pawns that get there are not promoted. Demoted pawns (marked ↕) can also move and capture backwards, ' +
         'one square at a time.',
     },
+    catan: {
+      name: 'Ca-chess',
+      description: 'Catan chess: regular chess, plus houses. Instead of moving, you can build a house on a square one of your ' +
+        'pieces can see (even under one of your own pieces), or destroy a house one of your pieces can see. ' +
+        'A piece in a house can\'t be captured, and pieces can\'t land in the other side\'s houses. ' +
+        'Pieces jump over houses, and houses don\'t protect a king from check.',
+      arrest: 'House arrest is on: pieces may enter the other side\'s houses but are stuck there (and can\'t ' +
+        'attack) until the house is destroyed, and houses can be built on the other side\'s pieces to lock them in.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -150,12 +172,14 @@
       this.wrap = this.variant === 'wrap';
       this.kirby = this.variant === 'kirby';
       this.demotion = this.variant === 'demotion';
+      this.catan = this.variant === 'catan';
+      this.houseArrest = this.catan && !!options.houseArrest;
       this.load(fen);
     }
 
     /** Rebuild a game from snapshot() output (used to hand a game to the worker). */
     static fromSnapshot(snap) {
-      const g = new Chess(snap.fen, { variant: snap.variant });
+      const g = new Chess(snap.fen, { variant: snap.variant, houseArrest: snap.houseArrest });
       for (const m of snap.moves) {
         if (m.rotate) { g.rotate(m.rotate); continue; }
         if (m.switch) { g.switchTo(m.switch.split('').map((p) => (p === '.' ? null : p))); continue; }
@@ -168,12 +192,13 @@
     snapshot() {
       return {
         variant: this.variant,
+        houseArrest: this.houseArrest,
         fen: this.startFen,
         moves: this.history.map(({ m, rotate, switched, barter }) => {
           if (rotate) return { rotate };
           if (barter) return { barter };
           if (switched) return { switch: switched.map((p) => p || '.').join('') };
-          return { from: m.from, to: m.to, promotion: m.promotion || null };
+          return { from: m.from, to: m.to, promotion: m.promotion || null, house: m.house || null };
         }),
       };
     }
@@ -204,6 +229,8 @@
       // backwards. FEN cannot record this either: a pawn on the 1st or 8th
       // rank can only be a demoted one.
       this.demoted = this.board.map((p, i) => this.demotion && (p === 'P' || p === 'p') && (i < 8 || i >= 56));
+      // houses[sq]: color of the house on sq (catan variant), or null.
+      this.houses = new Array(64).fill(null);
 
       this.history = [];    // undo records (public moves, plus temporary search moves)
       this.sanHistory = []; // SAN of public moves only
@@ -238,7 +265,14 @@
       k += this.turn + this.castling + this.ep;
       if (this.wrap) for (const u of this.unmoved) k += u ? '1' : '0';
       if (this.demotion) for (const d of this.demoted) k += d ? '1' : '0';
+      if (this.catan) for (const h of this.houses) k += h || '.';
       return k;
+    }
+
+    /** Catan, house arrest: the piece on sq sits in the other side's house, so it can't move or attack. */
+    isJailed(sq) {
+      const h = this.catan && this.houses[sq], p = this.board[sq];
+      return !!(h && p && colorOf(p) !== h);
     }
 
     kingSquare(color) {
@@ -251,13 +285,16 @@
       const b = this.board;
       const r = sq >> 3, c = sq & 7;
       const w = by === 'w';
+      // Catan: a jailed piece (in the other side's house) doesn't attack.
+      const H = this.catan ? this.houses : null;
+      const free = (s) => !H || !H[s] || H[s] === by;
 
       // Pawns: a white pawn attacks diagonally upward (toward row 0).
       const pr = w ? r + 1 : r - 1;
       const pawn = w ? 'P' : 'p';
       if (pr >= 0 && pr < 8) {
-        if (c > 0 && b[pr * 8 + c - 1] === pawn) return true;
-        if (c < 7 && b[pr * 8 + c + 1] === pawn) return true;
+        if (c > 0 && b[pr * 8 + c - 1] === pawn && free(pr * 8 + c - 1)) return true;
+        if (c < 7 && b[pr * 8 + c + 1] === pawn && free(pr * 8 + c + 1)) return true;
       }
       if (this.demotion) {
         // Demoted pawns also attack diagonally backwards.
@@ -273,17 +310,17 @@
 
       for (const [dr, dc] of KNIGHT) {
         const rr = r + dr, cc = c + dc;
-        if (onBoard(rr, cc) && b[rr * 8 + cc] === N) return true;
+        if (onBoard(rr, cc) && b[rr * 8 + cc] === N && free(rr * 8 + cc)) return true;
       }
       for (const [dr, dc] of KING) {
         const rr = r + dr, cc = c + dc;
-        if (onBoard(rr, cc) && b[rr * 8 + cc] === K) return true;
+        if (onBoard(rr, cc) && b[rr * 8 + cc] === K && free(rr * 8 + cc)) return true;
       }
       for (const [dr, dc] of DIAG) {
         let rr = r + dr, cc = c + dc;
         while (onBoard(rr, cc)) {
           const p = b[rr * 8 + cc];
-          if (p) { if (p === B || p === Q) return true; break; }
+          if (p) { if ((p === B || p === Q) && free(rr * 8 + cc)) return true; break; }
           rr += dr; cc += dc;
         }
       }
@@ -291,7 +328,7 @@
         let rr = r + dr, cc = c + dc;
         while (onBoard(rr, cc)) {
           const p = b[rr * 8 + cc];
-          if (p) { if (p === R || p === Q) return true; break; }
+          if (p) { if ((p === R || p === Q) && free(rr * 8 + cc)) return true; break; }
           rr += dr; cc += dc;
         }
       }
@@ -349,6 +386,7 @@
       for (let sq = 0; sq < 64; sq++) {
         const p = b[sq];
         if (!p || colorOf(p) !== us) continue;
+        if (this.catan && this.isJailed(sq)) continue;
         const r = sq >> 3, c = sq & 7;
         const step = this.wrap ? this._wrapStepMoves : this._stepMoves;
         const slide = this.wrap ? this._wrapSlideMoves : this._slideMoves;
@@ -381,7 +419,44 @@
           m.becomes = pawn;
         }
       }
+      if (this.catan) {
+        this._houseFilter(us, moves);
+        if (!capturesOnly) this._houseMoves(us, moves);
+      }
       return moves;
+    }
+
+    /**
+     * Catan: drop the moves houses rule out. Pieces in houses can't be
+     * captured, and pieces (the castling rook too) can't land in the other
+     * side's houses unless house arrest is on. A jailed rook can't castle.
+     */
+    _houseFilter(us, moves) {
+      const H = this.houses, them = opposite(us), arrest = this.houseArrest;
+      const shut = (sq) => H[sq] === them && !arrest;
+      let k = 0;
+      for (const m of moves) {
+        if (m.captured && H[m.flag === 'ep' ? m.to + (us === 'w' ? 8 : -8) : m.to]) continue;
+        if (shut(m.to)) continue;
+        if (m.flag === 'K' && (shut(m.to - 1) || H[m.to + 1] === them)) continue;
+        if (m.flag === 'Q' && (shut(m.to + 1) || H[m.to - 2] === them)) continue;
+        moves[k++] = m;
+      }
+      moves.length = k;
+    }
+
+    /**
+     * Catan: house moves. A house can be built on a square one of our (free)
+     * pieces sees, if it is empty or holds one of our pieces (or, with house
+     * arrest, one of theirs); any house one of our pieces sees can be destroyed.
+     */
+    _houseMoves(us, moves) {
+      const H = this.houses, b = this.board;
+      for (let sq = 0; sq < 64; sq++) {
+        if (!H[sq] && b[sq] && colorOf(b[sq]) !== us && !this.houseArrest) continue;
+        if (!this.isAttacked(sq, us)) continue;
+        moves.push({ from: -1, to: sq, piece: null, captured: null, house: H[sq] ? 'destroy' : 'build' });
+      }
     }
 
     _pawnMoves(from, r, c, piece, us, capturesOnly, moves) {
@@ -550,6 +625,16 @@
       const rec = { m, castling: this.castling, ep: this.ep, half: this.half, full: this.full,
         unFrom: un[m.from], unTo: un[m.to], unExtra: false };
       this.history.push(rec);
+      if (m.house) {
+        // Catan: build or destroy a house.
+        rec.house = this.houses[m.to];
+        this.houses[m.to] = m.house === 'build' ? us : null;
+        this.ep = -1;
+        this.half++;
+        if (us === 'b') this.full++;
+        this.turn = opposite(us);
+        return;
+      }
       un[m.from] = false;
       un[m.to] = false;
       if (this.demotion) {
@@ -664,6 +749,13 @@
       }
       const m = u.m, b = this.board, un = this.unmoved;
       this.turn = opposite(this.turn);
+      if (m.house) {
+        this.houses[m.to] = u.house;
+        this.ep = u.ep;
+        this.half = u.half;
+        this.full = u.full;
+        return m;
+      }
       const us = this.turn;
       un[m.from] = u.unFrom;
       un[m.to] = u.unTo;
@@ -699,13 +791,15 @@
     // ---- Public game API --------------------------------------------------
 
     /**
-     * Play a move given as { from, to, promotion? }. Returns the full move
-     * (with .san) or null if illegal.
+     * Play a move given as { from, to, promotion? }, or a house move (catan)
+     * as { to, house: 'build' | 'destroy' }. Returns the full move (with
+     * .san) or null if illegal.
      */
     move(input) {
       const legal = this.moves();
-      const promo = input.promotion || null;
-      const m = legal.find((x) => x.from === input.from && x.to === input.to && (x.promotion || null) === promo);
+      const promo = input.promotion || null, house = input.house || null;
+      const m = legal.find((x) => (x.house || null) === house && x.to === input.to &&
+        (house || (x.from === input.from && (x.promotion || null) === promo)));
       if (!m) return null;
       let san = this._sanBase(m, legal);
       this._make(m);
@@ -875,6 +969,8 @@
     _sanBase(m, legal) {
       if (m.flag === 'K') return 'O-O';
       if (m.flag === 'Q') return 'O-O-O';
+      // Catan: ⌂e4 builds a house on e4, x⌂e4 destroys the one there.
+      if (m.house) return (m.house === 'destroy' ? 'x' : '') + '⌂' + sqName(m.to);
       const type = m.piece.toLowerCase();
       const file = 'abcdefgh'[m.from & 7];
       let s = '';
