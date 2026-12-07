@@ -33,6 +33,11 @@
  *             stay kings. A pawn capturing onto its last rank becomes the
  *             piece it took instead of promoting. Moves that transform carry
  *             `becomes`, the piece that lands on the target square.
+ *   demotion  regular chess, but a piece (not the king) that reaches its last
+ *             rank is demoted to a pawn instead, and a pawn that gets there is
+ *             not promoted. Demoted pawns (tracked in `demoted`) can also move
+ *             and capture one square backwards (no double step or en passant
+ *             backwards). Moves that demote a piece carry `becomes`.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -97,6 +102,12 @@
         'takes a queen turns into a queen, and a queen that takes a pawn turns into a pawn. Kings stay kings. ' +
         'A pawn that captures on the last rank becomes the piece it took instead of promoting.',
     },
+    demotion: {
+      name: 'Demotion',
+      description: 'Regular chess, but any piece (except the king) that reaches the last rank is demoted to a pawn, ' +
+        'and pawns that get there are not promoted. Demoted pawns (marked ↕) can also move and capture backwards, ' +
+        'one square at a time.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -138,6 +149,7 @@
       this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
       this.wrap = this.variant === 'wrap';
       this.kirby = this.variant === 'kirby';
+      this.demotion = this.variant === 'demotion';
       this.load(fen);
     }
 
@@ -188,6 +200,10 @@
       // so assume a piece on its starting square never left it. Empty squares
       // are always false.
       this.unmoved = this.board.map((p, i) => p !== null && p === START_BOARD[i]);
+      // demoted[sq]: the pawn on sq was demoted (demotion variant) and may move
+      // backwards. FEN cannot record this either: a pawn on the 1st or 8th
+      // rank can only be a demoted one.
+      this.demoted = this.board.map((p, i) => this.demotion && (p === 'P' || p === 'p') && (i < 8 || i >= 56));
 
       this.history = [];    // undo records (public moves, plus temporary search moves)
       this.sanHistory = []; // SAN of public moves only
@@ -221,6 +237,7 @@
       for (const p of this.board) k += p || '.';
       k += this.turn + this.castling + this.ep;
       if (this.wrap) for (const u of this.unmoved) k += u ? '1' : '0';
+      if (this.demotion) for (const d of this.demoted) k += d ? '1' : '0';
       return k;
     }
 
@@ -241,6 +258,14 @@
       if (pr >= 0 && pr < 8) {
         if (c > 0 && b[pr * 8 + c - 1] === pawn) return true;
         if (c < 7 && b[pr * 8 + c + 1] === pawn) return true;
+      }
+      if (this.demotion) {
+        // Demoted pawns also attack diagonally backwards.
+        const br = w ? r - 1 : r + 1, d = this.demoted;
+        if (br >= 0 && br < 8) {
+          if (c > 0 && b[br * 8 + c - 1] === pawn && d[br * 8 + c - 1]) return true;
+          if (c < 7 && b[br * 8 + c + 1] === pawn && d[br * 8 + c + 1]) return true;
+        }
       }
 
       const N = w ? 'N' : 'n', K = w ? 'K' : 'k';
@@ -348,6 +373,14 @@
           m.becomes = us === 'w' ? t.toUpperCase() : t;
         }
       }
+      if (this.demotion) {
+        // Reaching the last rank turns a piece (not the king) into a pawn.
+        const lastRow = us === 'w' ? 0 : 7, pawn = us === 'w' ? 'P' : 'p';
+        for (const m of moves) {
+          if ((m.to >> 3) !== lastRow || m.piece === pawn || m.piece === 'k' || m.piece === 'K') continue;
+          m.becomes = pawn;
+        }
+      }
       return moves;
     }
 
@@ -357,12 +390,13 @@
       const startRow = us === 'w' ? 6 : 1;
       const lastRow = us === 'w' ? 0 : 7;
       const r1 = r + dir;
+      if (this.demotion && this.demoted[from]) this._pawnBackMoves(from, r - dir, c, piece, us, capturesOnly, moves);
       if (r1 < 0 || r1 > 7) return;
 
       const add = (to, captured) => {
         // Kirby: a capture onto the last rank turns the pawn into the piece it
-        // took, so there is nothing to promote to.
-        if ((to >> 3) === lastRow && !(captured && this.kirby)) {
+        // took, so there is nothing to promote to. Demotion: no promotions.
+        if ((to >> 3) === lastRow && !(captured && this.kirby) && !this.demotion) {
           for (const promotion of PROMOTIONS) moves.push({ from, to, piece, captured, promotion });
         } else {
           moves.push({ from, to, piece, captured });
@@ -372,7 +406,7 @@
       const one = r1 * 8 + c;
       if (!b[one]) {
         // Quiet pushes are skipped in captures-only mode, except promotions.
-        if (!capturesOnly || r1 === lastRow) add(one, null);
+        if (!capturesOnly || (r1 === lastRow && !this.demotion)) add(one, null);
         const two = one + dir * 8;
         if (!capturesOnly && r === startRow && !b[two]) {
           moves.push({ from, to: two, piece, captured: null, flag: 'double' });
@@ -390,6 +424,20 @@
         else if (!target && to === this.ep) {
           moves.push({ from, to, piece, captured: us === 'w' ? 'p' : 'P', flag: 'ep' });
         }
+      }
+    }
+
+    /** Demotion: a demoted pawn's moves one row back (to row rb). */
+    _pawnBackMoves(from, rb, c, piece, us, capturesOnly, moves) {
+      if (rb < 0 || rb > 7) return;
+      const b = this.board;
+      const one = rb * 8 + c;
+      if (!capturesOnly && !b[one]) moves.push({ from, to: one, piece, captured: null, back: true });
+      for (const dc of [-1, 1]) {
+        const cc = c + dc;
+        if (cc < 0 || cc > 7) continue;
+        const target = b[rb * 8 + cc];
+        if (target && colorOf(target) !== us) moves.push({ from, to: rb * 8 + cc, piece, captured: target, back: true });
       }
     }
 
@@ -504,6 +552,15 @@
       this.history.push(rec);
       un[m.from] = false;
       un[m.to] = false;
+      if (this.demotion) {
+        // The piece landing on m.to is a demoted pawn if it was one already or
+        // it just reached the last rank.
+        const d = this.demoted, pawn = us === 'w' ? 'P' : 'p';
+        rec.dFrom = d[m.from]; rec.dTo = d[m.to];
+        d[m.to] = (m.becomes || m.piece) === pawn && (d[m.from] || (m.to >> 3) === (us === 'w' ? 0 : 7));
+        d[m.from] = false;
+        if (m.flag === 'ep') { const cap = m.to + (us === 'w' ? 8 : -8); rec.dExtra = d[cap]; d[cap] = false; }
+      }
 
       b[m.from] = null;
       b[m.to] = m.becomes || (m.promotion ? (us === 'w' ? m.promotion.toUpperCase() : m.promotion) : m.piece);
@@ -521,7 +578,8 @@
 
       this.castling &= RIGHTS_MASK[m.from] & RIGHTS_MASK[m.to];
       this.ep = m.flag === 'double' ? (m.from + m.to) >> 1 : -1;
-      this.half = m.piece === 'p' || m.piece === 'P' || m.captured ? 0 : this.half + 1;
+      // A demoted pawn stepping back is reversible, so it doesn't reset the 50-move count.
+      this.half = ((m.piece === 'p' || m.piece === 'P') && !m.back) || m.captured ? 0 : this.half + 1;
       if (us === 'b') this.full++;
       this.turn = opposite(us);
     }
@@ -612,6 +670,11 @@
       if (m.flag === 'ep') un[m.to + (us === 'w' ? 8 : -8)] = u.unExtra;
       else if (m.flag === 'K') un[m.to + 1] = u.unExtra;
       else if (m.flag === 'Q') un[m.to - 2] = u.unExtra;
+      if (this.demotion) {
+        const d = this.demoted;
+        d[m.from] = u.dFrom; d[m.to] = u.dTo;
+        if (m.flag === 'ep') d[m.to + (us === 'w' ? 8 : -8)] = u.dExtra;
+      }
 
       b[m.from] = m.piece;
       if (m.flag === 'ep') {
@@ -816,7 +879,13 @@
       const file = 'abcdefgh'[m.from & 7];
       let s = '';
       if (type === 'p') {
-        if (m.captured) s += file + 'x';
+        // Demotion: a demoted pawn moving back can share a target with
+        // another pawn (e6 from e5 or e7): name the from-square's rank too.
+        const rivals = legal.filter((o) => o.piece === m.piece && o.to === m.to && o.from !== m.from &&
+          (o.from & 7) === (m.from & 7));
+        if (m.captured || rivals.length) s += file;
+        if (rivals.length) s += 8 - (m.from >> 3);
+        if (m.captured) s += 'x';
         s += sqName(m.to);
         if (m.promotion) s += '=' + m.promotion.toUpperCase();
         return s;
@@ -831,7 +900,10 @@
         else s += sqName(m.from);
       }
       if (m.captured) s += 'x';
-      return s + sqName(m.to);
+      s += sqName(m.to);
+      // Demotion: show the piece turning into a pawn.
+      if (this.demotion && m.becomes) s += '=P';
+      return s;
     }
 
     insufficientMaterial() {

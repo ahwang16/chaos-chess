@@ -67,6 +67,12 @@ Either:
   Pieces turned into pawns move like pawns from then on (they always land on ranks 2 to 7, and one on
   its 2nd rank can make a double step). The capturing piece spins into its new form. The move list uses
   normal notation (`Nxd5` even if the knight is now a queen). The bot knows the rule and searches with it.
+- **Demotion**: regular chess, but any piece except the king that reaches its last rank (the 8th for
+  White, the 1st for Black), by moving or capturing, is demoted to a pawn. Pawns that get there aren't
+  promoted. Demoted pawns are marked ↕ and can also move one square backwards, or capture one square
+  diagonally backwards (no double step or en passant backwards). One that walks back to its 2nd rank can
+  double-step again. Backward steps don't reset the 50-move count. The demoted piece spins into a pawn,
+  and the move list marks a demotion with `=P` (e.g. `Rxa8=P`). The bot knows the rule and searches with it.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -97,6 +103,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/switcheroo.js (switcheroo variant)
                  node tests/monopoly.js (monopoly variant)
                  node tests/kirby.js (kirby variant)
+                 node tests/demotion.js (demotion variant)
 ```
 
 ## Putting it on your GitHub Pages site

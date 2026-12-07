@@ -109,6 +109,18 @@ body {
 }
 .piece.dragging { opacity: 0.3; }
 
+/* Demotion: a demoted pawn, which can also move backwards. */
+.piece.demoted::after {
+  content: "↕";
+  position: absolute;
+  right: -0.32em;
+  top: 0.02em;
+  font-size: 0.32em;
+  font-family: system-ui, sans-serif;
+  color: #b3261e;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+
 .ghost {
   position: fixed;
   z-index: 1000;

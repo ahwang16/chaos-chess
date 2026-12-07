@@ -557,7 +557,8 @@
       if (targets.has(sq)) cls.push(targets.get(sq).captured ? 'capture' : 'target');
 
       const p = game.board[sq];
-      let inner = p ? pieceHTML(p) : '';
+      // Demotion: demoted pawns (which can move backwards) get a marker.
+      let inner = p ? pieceHTML(p, game.demoted[sq] ? 'demoted' : '') : '';
       // The returning piece, previewed on its square (the side to move offers).
       if (shown && shown.piece && sq === shown.to) {
         inner += pieceHTML(game.turn === 'w' ? shown.piece.toUpperCase() : shown.piece, 'preview');
