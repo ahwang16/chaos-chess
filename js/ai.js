@@ -26,6 +26,7 @@
   const MATE = 100000;
   const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
   const POPE_BONUS = 100; // vatican: bishops jump over their own pieces
+  const PACIFIST_PENALTY = 200; // vatican't: bishops can't capture or attack
 
   // Piece-square tables from white's point of view, index 0 = a8.
   // Black pieces read the table mirrored vertically (sq ^ 56).
@@ -125,6 +126,8 @@
       let v = VALUE[t] + (t === 'k' ? kingTable[idx] : PST[t][idx]);
       // Vatican: a pope (bishop) that jumps over its own pieces is worth more.
       if (t === 'b' && game.vatican) v += POPE_BONUS;
+      // Vatican't: a bishop that can't capture only gets in the way.
+      if (t === 'b' && game.vaticant) v -= PACIFIST_PENALTY;
       if (game.catan && game.houses[sq] && t !== 'k') {
         // Catan: a piece in its own house is safe; a jailed one is nearly
         // useless (stuck, can't attack) but can't be captured either.

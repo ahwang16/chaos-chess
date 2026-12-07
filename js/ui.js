@@ -622,7 +622,10 @@
       const p = game.board[sq];
       // Demotion: demoted pawns (which can move backwards) get a marker.
       // Vatican: popes (bishops, which jump over their own pieces) get a cross.
-      let inner = p ? pieceHTML(p, game.demoted[sq] ? 'demoted' : game.vatican && (p === 'b' || p === 'B') ? 'pope' : '') : '';
+      // Vatican't: bishops, which can't capture, get a peace sign.
+      const bishop = p === 'b' || p === 'B';
+      const mark = game.demoted[sq] ? 'demoted' : bishop && game.vatican ? 'pope' : bishop && game.vaticant ? 'pacifist' : '';
+      let inner = p ? pieceHTML(p, mark) : '';
       // Catan: the house goes under the piece, jail bars over it.
       if (game.catan && game.houses[sq]) {
         const h = houseHTML(game.houses[sq], game.isJailed(sq));

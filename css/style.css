@@ -133,6 +133,18 @@ body {
   text-shadow: 0 0 2px #fff, 0 0 2px #fff;
 }
 
+/* Vatican't: a bishop, which can't capture. */
+.piece.pacifist::after {
+  content: "☮";
+  position: absolute;
+  right: -0.28em;
+  top: 0.02em;
+  font-size: 0.32em;
+  font-family: system-ui, sans-serif;
+  color: #3a7d44;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+
 .ghost {
   position: fixed;
   z-index: 1000;

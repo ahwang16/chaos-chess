@@ -91,6 +91,11 @@ Either:
   one of the checked side's own pieces can block that check), and it can stop castling through a square it
   sees over them. Popes still stay on one square color. The move list keeps the usual `B` (e.g. `Bxf6`). The bot knows popes are
   stronger than bishops and searches with the rule.
+- **Vatican't**: regular chess, but bishops (marked ☮) can't capture. They move diagonally as usual, but only
+  onto empty squares, and they still block other pieces and can be captured. Since a bishop can't take
+  anything, it doesn't attack either: it never gives check, and a king may stand next to it or castle across
+  its diagonals. With only bishops left besides the kings, the game is a draw by insufficient material. The
+  bot knows bishops are weak here and searches with the rule.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -124,6 +129,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/demotion.js (demotion variant)
                  node tests/catan.js (catan variant)
                  node tests/vatican.js (vatican variant)
+                 node tests/vaticant.js (vatican't variant)
 ```
 
 ## Putting it on your GitHub Pages site

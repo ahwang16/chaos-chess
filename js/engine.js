@@ -56,6 +56,10 @@
  *             pieces block them as usual (they can capture the first one). They
  *             also attack (and give check) through their own side's pieces, so
  *             only the other side's pieces can block a pope's check.
+ *   vaticant  regular chess, but bishops can't capture: they move along
+ *             diagonals as usual, onto empty squares only. Since they can't
+ *             capture, they don't attack anything either: they never give
+ *             check, and kings may stand next to (or walk past) them.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -141,6 +145,11 @@
         'pieces of their own side. The other side\'s pieces still block them (they can take the first one in ' +
         'the way). A pope gives check through its own side\'s pieces too.',
     },
+    vaticant: {
+      name: 'Vatican\'t',
+      description: 'Regular chess, but bishops (marked ☮) can\'t capture: they move diagonally as usual, but ' +
+        'only onto empty squares. Since they can\'t take anything, they don\'t give check either.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -186,6 +195,7 @@
       this.catan = this.variant === 'catan';
       this.houseArrest = this.catan && !!options.houseArrest;
       this.vatican = this.variant === 'vatican';
+      this.vaticant = this.variant === 'vaticant';
       this.load(fen);
     }
 
@@ -329,13 +339,15 @@
         if (onBoard(rr, cc) && b[rr * 8 + cc] === K && free(rr * 8 + cc)) return true;
       }
       const popes = this.vatican;
+      // Vatican't: bishops can't capture, so they don't attack.
+      const bishop = this.vaticant ? null : B;
       for (const [dr, dc] of DIAG) {
         let rr = r + dr, cc = c + dc, blocked = false;
         while (onBoard(rr, cc)) {
           const p = b[rr * 8 + cc];
           if (p) {
             // Vatican: popes (bishops) attack through their own side's pieces.
-            if ((p === B || (p === Q && !blocked)) && free(rr * 8 + cc)) return true;
+            if ((p === bishop || (p === Q && !blocked)) && free(rr * 8 + cc)) return true;
             if (!popes || colorOf(p) !== by) break;
             blocked = true;
           }
@@ -412,7 +424,8 @@
           case 'p': this._pawnMoves(sq, r, c, p, us, capturesOnly, moves); break;
           case 'n': step.call(this, sq, r, c, p, us, KNIGHT, capturesOnly, moves); break;
           case 'b':
-            if (this.vatican) this._popeMoves(sq, r, c, p, us, capturesOnly, moves);
+            if (this.vaticant) { if (!capturesOnly) this._quietSlideMoves(sq, r, c, p, DIAG, moves); }
+            else if (this.vatican) this._popeMoves(sq, r, c, p, us, capturesOnly, moves);
             else slide.call(this, sq, r, c, p, us, DIAG, capturesOnly, moves);
             break;
           case 'r': slide.call(this, sq, r, c, p, us, ORTHO, capturesOnly, moves); break;
@@ -563,6 +576,16 @@
             break;
           }
           rr += dr; cc += dc;
+        }
+      }
+    }
+
+    /** Vatican't: a bishop slides onto empty squares only (it can't capture). */
+    _quietSlideMoves(from, r, c, piece, dirs, moves) {
+      const b = this.board;
+      for (const [dr, dc] of dirs) {
+        for (let rr = r + dr, cc = c + dc; onBoard(rr, cc) && !b[rr * 8 + cc]; rr += dr, cc += dc) {
+          moves.push({ from, to: rr * 8 + cc, piece, captured: null });
         }
       }
     }
@@ -1043,6 +1066,9 @@
         if (p && p !== 'k' && p !== 'K') pieces.push({ t: p.toLowerCase(), sq });
       }
       if (!pieces.length) return true;
+      // Vatican't: bishops can't capture or give check, so with only bishops
+      // left nobody can ever be mated.
+      if (this.vaticant && pieces.every((x) => x.t === 'b')) return true;
       if (pieces.length === 1 && (pieces[0].t === 'n' || pieces[0].t === 'b')) return true;
       if (pieces.every((x) => x.t === 'b')) {
         const shade = (sq) => ((sq >> 3) + (sq & 7)) % 2;
