@@ -85,6 +85,12 @@ Either:
   Jailing a piece that gives check gets you out of check. The move list writes `⌂e4` for building on e4 and
   `x⌂e4` for destroying the house there. House moves don't reset the 50-move count. The bot builds,
   destroys and jails too.
+- **Vatican**: regular chess, but bishops are now popes (marked ✝): they move diagonally as usual but jump
+  over pieces of their own side. The other side's pieces still block them (a pope can take the first one in
+  its way, as usual). A pope also attacks through its own side's pieces: it gives check through them (only
+  one of the checked side's own pieces can block that check), and it can stop castling through a square it
+  sees over them. Popes still stay on one square color. The move list keeps the usual `B` (e.g. `Bxf6`). The bot knows popes are
+  stronger than bishops and searches with the rule.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -117,6 +123,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/kirby.js (kirby variant)
                  node tests/demotion.js (demotion variant)
                  node tests/catan.js (catan variant)
+                 node tests/vatican.js (vatican variant)
 ```
 
 ## Putting it on your GitHub Pages site

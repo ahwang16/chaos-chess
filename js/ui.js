@@ -621,7 +621,8 @@
 
       const p = game.board[sq];
       // Demotion: demoted pawns (which can move backwards) get a marker.
-      let inner = p ? pieceHTML(p, game.demoted[sq] ? 'demoted' : '') : '';
+      // Vatican: popes (bishops, which jump over their own pieces) get a cross.
+      let inner = p ? pieceHTML(p, game.demoted[sq] ? 'demoted' : game.vatican && (p === 'b' || p === 'B') ? 'pope' : '') : '';
       // Catan: the house goes under the piece, jail bars over it.
       if (game.catan && game.houses[sq]) {
         const h = houseHTML(game.houses[sq], game.isJailed(sq));
@@ -813,7 +814,7 @@
     for (const t of ['q', 'r', 'b', 'n']) {
       const btn = document.createElement('button');
       btn.innerHTML = pieceHTML(playerColor === 'w' ? t.toUpperCase() : t);
-      btn.setAttribute('aria-label', { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[t]);
+      btn.setAttribute('aria-label', { q: 'Queen', r: 'Rook', b: game.vatican ? 'Pope' : 'Bishop', n: 'Knight' }[t]);
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         promoEl.hidden = true;

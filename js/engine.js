@@ -51,6 +51,11 @@
  *             empty houses and houses may be built on the other side's pieces:
  *             a piece in the other side's house is jailed, so it can't move or
  *             attack until the house is destroyed.
+ *   vatican   regular chess, but bishops are popes: they move along diagonals
+ *             as usual but jump over their own side's pieces. The other side's
+ *             pieces block them as usual (they can capture the first one). They
+ *             also attack (and give check) through their own side's pieces, so
+ *             only the other side's pieces can block a pope's check.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -130,6 +135,12 @@
       arrest: 'House arrest is on: pieces may enter the other side\'s houses but are stuck there (and can\'t ' +
         'attack) until the house is destroyed, and houses can be built on the other side\'s pieces to lock them in.',
     },
+    vatican: {
+      name: 'Vatican',
+      description: 'Regular chess, but bishops are now popes: they move diagonally as usual but can jump over ' +
+        'pieces of their own side. The other side\'s pieces still block them (they can take the first one in ' +
+        'the way). A pope gives check through its own side\'s pieces too.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -174,6 +185,7 @@
       this.demotion = this.variant === 'demotion';
       this.catan = this.variant === 'catan';
       this.houseArrest = this.catan && !!options.houseArrest;
+      this.vatican = this.variant === 'vatican';
       this.load(fen);
     }
 
@@ -316,11 +328,17 @@
         const rr = r + dr, cc = c + dc;
         if (onBoard(rr, cc) && b[rr * 8 + cc] === K && free(rr * 8 + cc)) return true;
       }
+      const popes = this.vatican;
       for (const [dr, dc] of DIAG) {
-        let rr = r + dr, cc = c + dc;
+        let rr = r + dr, cc = c + dc, blocked = false;
         while (onBoard(rr, cc)) {
           const p = b[rr * 8 + cc];
-          if (p) { if ((p === B || p === Q) && free(rr * 8 + cc)) return true; break; }
+          if (p) {
+            // Vatican: popes (bishops) attack through their own side's pieces.
+            if ((p === B || (p === Q && !blocked)) && free(rr * 8 + cc)) return true;
+            if (!popes || colorOf(p) !== by) break;
+            blocked = true;
+          }
           rr += dr; cc += dc;
         }
       }
@@ -393,7 +411,10 @@
         switch (p.toLowerCase()) {
           case 'p': this._pawnMoves(sq, r, c, p, us, capturesOnly, moves); break;
           case 'n': step.call(this, sq, r, c, p, us, KNIGHT, capturesOnly, moves); break;
-          case 'b': slide.call(this, sq, r, c, p, us, DIAG, capturesOnly, moves); break;
+          case 'b':
+            if (this.vatican) this._popeMoves(sq, r, c, p, us, capturesOnly, moves);
+            else slide.call(this, sq, r, c, p, us, DIAG, capturesOnly, moves);
+            break;
           case 'r': slide.call(this, sq, r, c, p, us, ORTHO, capturesOnly, moves); break;
           case 'q': slide.call(this, sq, r, c, p, us, ALL_DIRS, capturesOnly, moves); break;
           case 'k':
@@ -542,6 +563,19 @@
             break;
           }
           rr += dr; cc += dc;
+        }
+      }
+    }
+
+    /** Vatican: a pope slides diagonally, jumping over its own side's pieces. */
+    _popeMoves(from, r, c, piece, us, capturesOnly, moves) {
+      const b = this.board;
+      for (const [dr, dc] of DIAG) {
+        for (let rr = r + dr, cc = c + dc; onBoard(rr, cc); rr += dr, cc += dc) {
+          const to = rr * 8 + cc;
+          const target = b[to];
+          if (!target) { if (!capturesOnly) moves.push({ from, to, piece, captured: null }); }
+          else if (colorOf(target) !== us) { moves.push({ from, to, piece, captured: target }); break; }
         }
       }
     }
