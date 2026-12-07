@@ -60,6 +60,13 @@ Either:
   makes a regular move instead. A declined offer isn't repeated. Trades appear in the move list as the
   piece brought back, its square and the pieces given, e.g. `Q@b1(R+N)`. The bot doesn't foresee trades
   further ahead in its search.
+- **Kirby**: regular chess, but a piece that captures turns into the type of piece it captured (keeping
+  its color): a knight that takes a queen becomes a queen, and a queen that takes a pawn becomes a pawn.
+  Kings stay kings, and capturing a piece of the same type changes nothing. A pawn that captures on
+  the last rank becomes the piece it took instead of promoting (a quiet promotion works as usual).
+  Pieces turned into pawns move like pawns from then on (they always land on ranks 2 to 7, and one on
+  its 2nd rank can make a double step). The capturing piece spins into its new form. The move list uses
+  normal notation (`Nxd5` even if the knight is now a queen). The bot knows the rule and searches with it.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -89,6 +96,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/rotate.js (rotating variant)
                  node tests/switcheroo.js (switcheroo variant)
                  node tests/monopoly.js (monopoly variant)
+                 node tests/kirby.js (kirby variant)
 ```
 
 ## Putting it on your GitHub Pages site

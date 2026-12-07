@@ -131,6 +131,8 @@
     let s = 0;
     if (m.captured) s += 10 * VALUE[m.captured.toLowerCase()] - VALUE[m.piece.toLowerCase()] + 1000;
     if (m.promotion) s += VALUE[m.promotion] + 900;
+    // Kirby: the capturer also turns into what it took.
+    if (m.becomes) s += 10 * (VALUE[m.becomes.toLowerCase()] - VALUE[m.piece.toLowerCase()]);
     return s;
   }
   function orderMoves(moves) {

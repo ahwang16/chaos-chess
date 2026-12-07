@@ -172,9 +172,9 @@
         render();
         return;
       }
-      if (move) game.move(move);
+      const played = move && game.move(move);
       render();
-      advance(); // flip-flop: after a swap the bot may move again
+      morph(played, advance); // flip-flop: after a swap the bot may move again
     });
   }
 
@@ -189,6 +189,29 @@
     // Switcheroo: both sides make their first move as in standard chess.
     else if (game.variant === 'switcheroo' && n >= 2) switchPieces(maybeBotMove);
     else maybeBotMove();
+  }
+
+  /**
+   * Kirby: spin the piece that just captured from its old type into the type
+   * it took on (render() has already drawn the new type), then call done.
+   */
+  function morph(m, done) {
+    const pieceEl = m && m.becomes && !reducedMotion() && boardEl.querySelector(`[data-sq="${m.to}"] .piece`);
+    if (!pieceEl) { done(); return; }
+    const token = gameToken;
+    setTimeout(() => { if (token === gameToken) done(); }, SWITCH_MS);
+    pieceEl.textContent = GLYPH[m.piece.toLowerCase()];
+    pieceEl.animate([
+      { transform: 'rotateY(0deg) scale(1)' },
+      { transform: 'rotateY(90deg) scale(1.2)' },
+    ], { duration: SWITCH_MS / 2, easing: 'ease-in' }).onfinish = () => {
+      if (!pieceEl.isConnected) return;
+      pieceEl.textContent = GLYPH[m.becomes.toLowerCase()];
+      pieceEl.animate([
+        { transform: 'rotateY(-90deg) scale(1.2)' },
+        { transform: 'rotateY(0deg) scale(1)' },
+      ], { duration: SWITCH_MS / 2, easing: 'ease-out' });
+    };
   }
 
   const reducedMotion = () => !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -701,10 +724,10 @@
   }
 
   function playMove(m) {
-    game.move(m);
+    const played = game.move(m);
     clearSelection();
     render();
-    advance();
+    morph(played, advance);
   }
 
   function showPromotion(candidates) {

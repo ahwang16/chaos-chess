@@ -27,6 +27,12 @@
  *             king) to bring back one of its captured pieces, which goes on
  *             the square of one of the pieces given. The other side has to
  *             agree; that is up to the UI and the bot (ai.js).
+ *   kirby     regular chess, but a piece that captures turns into the type of
+ *             piece it captured (keeping its color): a knight taking a queen
+ *             becomes a queen, a queen taking a pawn becomes a pawn. Kings
+ *             stay kings. A pawn capturing onto its last rank becomes the
+ *             piece it took instead of promoting. Moves that transform carry
+ *             `becomes`, the piece that lands on the target square.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -85,6 +91,12 @@
         'you offered leave the board (as if captured) and the returning piece goes on the square of one of them: ' +
         'that is your move. If it declines, you move as usual. One offer per turn. The bot can offer you trades too.',
     },
+    kirby: {
+      name: 'Kirby',
+      description: 'Regular chess, but a piece that captures becomes the type of piece it captured: a knight that ' +
+        'takes a queen turns into a queen, and a queen that takes a pawn turns into a pawn. Kings stay kings. ' +
+        'A pawn that captures on the last rank becomes the piece it took instead of promoting.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -125,6 +137,7 @@
     constructor(fen = START_FEN, options = {}) {
       this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
       this.wrap = this.variant === 'wrap';
+      this.kirby = this.variant === 'kirby';
       this.load(fen);
     }
 
@@ -326,6 +339,15 @@
             break;
         }
       }
+      if (this.kirby) {
+        // The capturer takes on the captured piece's type (kings excepted).
+        for (const m of moves) {
+          if (!m.captured || m.piece === 'k' || m.piece === 'K') continue;
+          const t = m.captured.toLowerCase();
+          if (t === m.piece.toLowerCase()) continue;
+          m.becomes = us === 'w' ? t.toUpperCase() : t;
+        }
+      }
       return moves;
     }
 
@@ -338,7 +360,9 @@
       if (r1 < 0 || r1 > 7) return;
 
       const add = (to, captured) => {
-        if ((to >> 3) === lastRow) {
+        // Kirby: a capture onto the last rank turns the pawn into the piece it
+        // took, so there is nothing to promote to.
+        if ((to >> 3) === lastRow && !(captured && this.kirby)) {
           for (const promotion of PROMOTIONS) moves.push({ from, to, piece, captured, promotion });
         } else {
           moves.push({ from, to, piece, captured });
@@ -482,7 +506,7 @@
       un[m.to] = false;
 
       b[m.from] = null;
-      b[m.to] = m.promotion ? (us === 'w' ? m.promotion.toUpperCase() : m.promotion) : m.piece;
+      b[m.to] = m.becomes || (m.promotion ? (us === 'w' ? m.promotion.toUpperCase() : m.promotion) : m.piece);
       if (m.flag === 'ep') {
         const cap = m.to + (us === 'w' ? 8 : -8);
         b[cap] = null;
