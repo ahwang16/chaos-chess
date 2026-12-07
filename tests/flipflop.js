@@ -2,7 +2,7 @@
 // Run: node tests/flipflop.js
 const { Chess, sqName } = require('../js/engine.js');
 const { bestMove } = require('../js/ai.js');
-const { createSchedule, clampEvery } = require('../js/flipflop.js');
+const { createSchedule, clampEvery } = require('../js/schedule.js');
 
 let failed = 0;
 function check(name, ok, detail = '') {

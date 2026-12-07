@@ -12,7 +12,16 @@
  *             would start in check through the back rank. Pawns only wrap
  *             sideways, when capturing.
  *   flipflop  regular chess rules; the players swap sides every few moves
- *             (the schedule lives in flipflop.js and the UI).
+ *             (the schedule lives in schedule.js and the UI).
+ *   rotate    regular chess rules, but every few moves the board shifts (see
+ *             rotate()): the h-file wraps around to become the a-file and/or
+ *             the 8th rank wraps around to become the 1st. When is up to the
+ *             UI (schedule.js).
+ *
+ * In every variant a king can never be captured. Normally that changes
+ * nothing, but a shift can leave the player who just moved in check: the
+ * other player then moves as usual, and the checked player must get out of
+ * check on their next move.
  *
  * Works as a classic <script> (exposes window.ChessEngine), inside a Web
  * Worker (self.ChessEngine), and in Node (module.exports).
@@ -42,6 +51,22 @@
       description: 'Every few moves the players swap sides: you take over the bot\'s pieces and it takes over yours. ' +
         'Sides switch after Black\'s move, so whoever just played Black moves again right away as White.',
     },
+    rotate: {
+      name: 'Rotating',
+      description: 'Every few moves the board shifts, carrying the pieces along: the h-file wraps around to become ' +
+        'the a-file, and/or the 8th rank wraps around to become the 1st. A pawn shifted onto its last rank ' +
+        'becomes a queen. Shifts happen after Black\'s move and cancel castling rights. If a shift leaves ' +
+        'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
+        'then the checked player must get out of check.',
+    },
+  };
+
+  // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
+  // (row 0 = rank 8). Every piece moves by this much, wrapping at the edges.
+  const ROTATIONS = {
+    cols: [0, 1],   // h-file -> a-file, everything else one file right
+    rows: [-1, 0],  // 8th rank -> 1st rank, everything else one rank up
+    both: [-1, 1],
   };
 
   // Starting squares, used to tell which pieces have not moved yet.
@@ -67,6 +92,8 @@
   const isBackward = (dr, color) => (color === 'w' ? dr > 0 : dr < 0);
   // Square reached from (r, c) by (dr, dc) on the torus (& 7 also wraps negatives).
   const wrapSq = (r, c) => (r & 7) * 8 + (c & 7);
+  // Where a board shift (ROTATIONS) takes square sq.
+  const rotateSq = (sq, axis) => wrapSq((sq >> 3) + ROTATIONS[axis][0], (sq & 7) + ROTATIONS[axis][1]);
 
   class Chess {
     constructor(fen = START_FEN, options = {}) {
@@ -79,6 +106,7 @@
     static fromSnapshot(snap) {
       const g = new Chess(snap.fen, { variant: snap.variant });
       for (const m of snap.moves) {
+        if (m.rotate) { g.rotate(m.rotate); continue; }
         if (!g.move(m)) throw new Error(`illegal move in snapshot: ${sqName(m.from)}${sqName(m.to)}`);
       }
       return g;
@@ -88,7 +116,8 @@
       return {
         variant: this.variant,
         fen: this.startFen,
-        moves: this.history.map(({ m }) => ({ from: m.from, to: m.to, promotion: m.promotion || null })),
+        moves: this.history.map(({ m, rotate }) =>
+        (rotate ? { rotate } : { from: m.from, to: m.to, promotion: m.promotion || null })),
       };
     }
 
@@ -401,6 +430,8 @@
       const us = this.turn, them = opposite(us);
       const legal = [];
       for (const m of this._pseudoMoves(capturesOnly)) {
+        // Kings are never captured (only reachable after a board shift).
+        if (m.captured === 'k' || m.captured === 'K') continue;
         this._make(m);
         if (!this.isAttacked(this.kingSquare(us), them)) legal.push(m);
         this._unmake();
@@ -439,9 +470,41 @@
       this.turn = opposite(us);
     }
 
+    /**
+     * Shift the whole board (rotate variant), axis 'cols' | 'rows' | 'both':
+     * see ROTATIONS. Pawns pushed onto their last rank become queens, castling
+     * rights and the en passant square are cleared. Undone by _unmake().
+     */
+    _rotate(axis) {
+      const [dr, dc] = ROTATIONS[axis];
+      const old = this.board, oldUn = this.unmoved;
+      this.history.push({ rotate: axis, board: old, unmoved: oldUn, castling: this.castling, ep: this.ep });
+      const b = new Array(64), un = new Array(64);
+      for (let sq = 0; sq < 64; sq++) {
+        const to = rotateSq(sq, axis);
+        b[to] = old[sq];
+        un[to] = oldUn[sq];
+      }
+      for (let c = 0; c < 8; c++) {
+        if (b[c] === 'P') b[c] = 'Q';
+        if (b[56 + c] === 'p') b[56 + c] = 'q';
+      }
+      this.board = b;
+      this.unmoved = un;
+      this.castling = 0;
+      this.ep = -1;
+    }
+
     _unmake() {
       const u = this.history.pop();
       if (!u) return null;
+      if (u.rotate) {
+        this.board = u.board;
+        this.unmoved = u.unmoved;
+        this.castling = u.castling;
+        this.ep = u.ep;
+        return null;
+      }
       const m = u.m, b = this.board, un = this.unmoved;
       this.turn = opposite(this.turn);
       const us = this.turn;
@@ -490,15 +553,36 @@
       return Object.assign({}, m, { san });
     }
 
+    /** Shift the board (rotate variant), recorded in the history like a move. */
+    rotate(axis) {
+      if (!ROTATIONS[axis]) throw new Error(`unknown rotation: ${axis}`);
+      this._rotate(axis);
+      this.keys.push(this.positionKey());
+    }
+
+    /** Takes back the last move, and any board shift that followed it. */
     undo() {
       if (!this.sanHistory.length) return null;
+      while (this.history[this.history.length - 1].rotate) {
+        this._unmake();
+        this.keys.pop();
+      }
       this.sanHistory.pop();
       this.keys.pop();
       return this._unmake();
     }
 
+    /** The last move, with its squares followed through any later board shifts. */
     lastMove() {
-      return this.history.length ? this.history[this.history.length - 1].m : null;
+      const shifts = [];
+      for (let i = this.history.length - 1; i >= 0; i--) {
+        const h = this.history[i];
+        if (h.rotate) { shifts.unshift(h.rotate); continue; }
+        let { from, to } = h.m;
+        for (const axis of shifts) { from = rotateSq(from, axis); to = rotateSq(to, axis); }
+        return Object.assign({}, h.m, { from, to });
+      }
+      return null;
     }
 
     _sanBase(m, legal) {
@@ -568,7 +652,7 @@
     }
   }
 
-  const api = { Chess, START_FEN, VARIANTS, colorOf, opposite, sqName, sqIndex };
+  const api = { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

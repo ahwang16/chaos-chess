@@ -4,14 +4,17 @@
 (function () {
   'use strict';
 
-  const { Chess, START_FEN, VARIANTS, colorOf, opposite } = window.ChessEngine;
+  const { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite } = window.ChessEngine;
   const AI = window.ChessAI;
-  const FlipFlop = window.ChessFlipFlop;
+  const Schedule = window.ChessSchedule;
 
   // Solid glyphs for both colors (styled via CSS); ︎ stops the pawn
   // rendering as an emoji on some platforms.
   const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
   const LEVEL_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  const AXIS_NAMES = { cols: 'columns (h → a)', rows: 'rows (8 → 1)', both: 'rows and columns' };
+  const SHIFT_PAUSE = 250; // ms to show the move before the board shifts
+  const SHIFT_MS = 700;    // shift animation
 
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board');
@@ -23,11 +26,14 @@
   const levelSelect = $('levelSelect');
   const variantSelect = $('variantSelect');
   const variantInfo = $('variantInfo');
-  const flipSettings = $('flipSettings');
-  const flipMode = $('flipMode');
-  const flipEvery = $('flipEvery');
-  const flipEveryLabel = $('flipEveryLabel');
-  const flipInfo = $('flipInfo');
+  const scheduleSettings = $('scheduleSettings');
+  const scheduleModeText = $('scheduleModeText');
+  const scheduleMode = $('scheduleMode');
+  const scheduleEvery = $('scheduleEvery');
+  const scheduleEveryLabel = $('scheduleEveryLabel');
+  const scheduleInfo = $('scheduleInfo');
+  const axisLabel = $('axisLabel');
+  const axisSelect = $('axisSelect');
 
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
@@ -40,6 +46,9 @@
   let flipped = false;     // board turned around by the Flip button
   let orientation = 'w';
   let flipSchedule = null; // flip-flop variant: when the sides swap
+  let rotSchedule = null;  // rotating variant: when the board shifts...
+  let rotAxis = 'cols';    // ...and which way (ROTATIONS key)
+  let animating = false;   // a board shift is being shown
   let selected = null;     // selected square index
   let selectedMoves = [];  // legal moves from the selected square
   let thinking = false;
@@ -76,7 +85,12 @@
 
   function requestBotMove(done) {
     // Flip-flop: on the last move before a swap the bot plays for the side it takes over next.
-    const options = { handOver: !!flipSchedule && flipSchedule.isSwapPoint(game.sanHistory.length + 1) };
+    // Rotating: on the last move before a shift the bot judges moves after the shift.
+    const next = game.sanHistory.length + 1;
+    const options = {
+      handOver: !!flipSchedule && flipSchedule.isSwapPoint(next),
+      rotate: rotSchedule && rotSchedule.isSwapPoint(next) ? rotAxis : null,
+    };
     if (worker) {
       pending = { id: ++requestId, done, options };
       worker.postMessage({ id: pending.id, snapshot: game.snapshot(), level: levelSelect.value, options });
@@ -126,8 +140,93 @@
       thinking = false;
       if (move) game.move(move);
       render();
-      maybeBotMove(); // flip-flop: after a swap the bot may move again
+      advance(); // flip-flop: after a swap the bot may move again
     });
+  }
+
+  // ---- Rotating board -----------------------------------------------------
+
+  /** After any move: shift the board if a shift is due, then let the bot move. */
+  function advance() {
+    // A move that ends the game ends it before any shift.
+    const n = game.sanHistory.length;
+    if (rotSchedule && rotSchedule.isSwapPoint(n) && !game.status().over) shiftBoard(maybeBotMove);
+    else maybeBotMove();
+  }
+
+  const reducedMotion = () => !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function shiftBoard(done) {
+    const token = gameToken;
+    const still = reducedMotion();
+    animating = true;
+    render();
+    setTimeout(() => {
+      if (token !== gameToken) return;
+      const before = game.board.slice();
+      game.rotate(rotAxis);
+      render();
+      if (!still) animateShift(before, rotAxis);
+      setTimeout(() => {
+        if (token !== gameToken) return;
+        animating = false;
+        render();
+        done();
+      }, still ? 0 : SHIFT_MS);
+    }, still ? 0 : SHIFT_PAUSE);
+  }
+
+  /**
+   * Slide the pieces from where they were (`before`) to the squares they were
+   * shifted to, which render() has already drawn. Pieces that wrap around
+   * slide in from outside the board while a copy slides off the far edge.
+   */
+  function animateShift(before, axis) {
+    const [dr, dc] = ROTATIONS[axis];
+    const dir = orientation === 'w' ? 1 : -1;
+    const sx = dc * dir, sy = dr * dir; // shift on screen, in squares
+    const size = boardEl.clientWidth / 8;
+    // Screen column and row of a square.
+    const pos = (sq) => (dir === 1 ? [sq & 7, sq >> 3] : [7 - (sq & 7), 7 - (sq >> 3)]);
+    const slide = (el, [x0, y0], [x1, y1]) => el.animate([
+      { transform: `translate(${x0 * size}px, ${y0 * size}px)` },
+      { transform: `translate(${x1 * size}px, ${y1 * size}px)` },
+    ], { duration: SHIFT_MS, easing: 'ease-in-out' });
+
+    for (let from = 0; from < 64; from++) {
+      const p = before[from];
+      if (!p) continue;
+      const to = rotateSq(from, axis);
+      const cell = boardEl.querySelector(`[data-sq="${to}"]`);
+      // Show the piece as it was until the end (a pawn becomes a queen afterwards).
+      cell.querySelector('.piece').outerHTML = pieceHTML(p);
+      slide(cell.querySelector('.piece'), [-sx, -sy], [0, 0]);
+
+      const [fx, fy] = pos(from), [tx, ty] = pos(to);
+      if (fx + sx !== tx || fy + sy !== ty) {
+        const leaving = document.createElement('div');
+        leaving.className = 'leaving';
+        leaving.innerHTML = pieceHTML(p);
+        cell.appendChild(leaving);
+        slide(leaving, [fx - tx, fy - ty], [fx - tx + sx, fy - ty + sy]);
+      }
+    }
+  }
+
+  /** Ply after which the board last shifted, if the player hasn't seen it yet (cf. recentSwap). */
+  function recentShift() {
+    const n = game.sanHistory.length;
+    if (!rotSchedule || animating || game.status().over) return 0;
+    if (n > 0 && rotSchedule.isSwapPoint(n)) return n;
+    if (n > 1 && rotSchedule.isSwapPoint(n - 1)) return n - 1;
+    return 0;
+  }
+
+  /** King of the player who just moved, if a shift left it in check. -1 if none. */
+  function exposedKing() {
+    if (!rotSchedule) return -1;
+    const k = game.kingSquare(opposite(game.turn));
+    return game.isAttacked(k, game.turn) ? k : -1;
   }
 
   // ---- Rendering ----------------------------------------------------------
@@ -140,6 +239,7 @@
     const status = game.status();
     const last = game.lastMove();
     const checkSq = status.check ? game.kingSquare(game.turn) : -1;
+    const exposedSq = status.over ? -1 : exposedKing();
     const targets = new Map(selectedMoves.map((m) => [m.to, m]));
 
     let html = '';
@@ -150,6 +250,7 @@
       if (last && (sq === last.from || sq === last.to)) cls.push('last');
       if (sq === selected) cls.push('selected');
       if (sq === checkSq) cls.push('check');
+      if (sq === exposedSq) cls.push('exposed');
       if (targets.has(sq)) cls.push(targets.get(sq).captured ? 'capture' : 'target');
 
       const p = game.board[sq];
@@ -161,11 +262,11 @@
     boardEl.innerHTML = html;
 
     renderStatus(status);
-    renderMoveList();
+    renderMoveList(status);
     renderPlayers();
     renderVariantInfo();
-    renderFlipInfo(status);
-    undoBtn.disabled = thinking || game.sanHistory.length === 0;
+    renderScheduleInfo(status);
+    undoBtn.disabled = thinking || animating || game.sanHistory.length === 0;
   }
 
   function renderStatus(status) {
@@ -176,6 +277,8 @@
       } else {
         text = `Draw by ${status.reason}.`;
       }
+    } else if (animating) {
+      text = 'The board is shifting…';
     } else if (thinking) {
       text = 'Bot is thinking…';
     } else if (game.turn === playerColor) {
@@ -185,55 +288,73 @@
     }
     const swap = recentSwap();
     if (swap) text = `Sides switched! You are ${playerColor === 'w' ? 'White' : 'Black'} now. ${text}`;
+    const shift = recentShift();
+    if (shift) text = `The board shifted! ${text}`;
+    if (!status.over && exposedKing() >= 0) {
+      text += opposite(game.turn) === playerColor
+        ? ' Your king is in check after the shift: get it out after the bot\'s move.'
+        : ' The bot\'s king is in check after the shift: it must get out after your move.';
+    }
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
-    // Flash once per swap (restarting the animation if one is still running).
-    if (swap && swap !== flashedSwap) {
+    // Flash once per swap or shift (restarting the animation if one is still running).
+    const event = swap || shift;
+    if (event && event !== flashedSwap) {
       statusEl.classList.remove('swapped');
       void statusEl.offsetWidth;
       statusEl.classList.add('swapped');
     }
-    flashedSwap = swap;
+    flashedSwap = event;
   }
 
-  function renderFlipInfo(status) {
-    flipInfo.hidden = !flipSchedule || status.over;
-    if (flipInfo.hidden) return;
+  function renderScheduleInfo(status) {
+    const sched = flipSchedule || rotSchedule;
+    scheduleInfo.hidden = !sched || status.over;
+    if (scheduleInfo.hidden) return;
+    const what = flipSchedule ? '⇄ Sides switch' : '↻ The board shifts';
     const n = game.sanHistory.length;
-    const left = flipSchedule.nextSwap(n) - n; // plies until the swap
-    flipInfo.textContent = left === 1
-      ? '⇄ Sides switch after this move.'
-      : `⇄ Sides switch in ${Math.ceil(left / 2)} move${left > 2 ? 's' : ''}.`;
+    const left = sched.nextSwap(n) - n; // plies until the event
+    scheduleInfo.textContent = left === 1
+      ? `${what} after this move.`
+      : `${what} in ${Math.ceil(left / 2)} move${left > 2 ? 's' : ''}.`;
   }
 
-  /** Flip-flop settings as picked in the panel. */
-  const flipChoice = () => ({ mode: flipMode.value, every: FlipFlop.clampEvery(flipEvery.value) });
-  const flipLabel = ({ mode, every }) =>
+  /** Flip-flop / rotating timing as picked in the panel. */
+  const scheduleChoice = () => ({ mode: scheduleMode.value, every: Schedule.clampEvery(scheduleEvery.value) });
+  const scheduleLabel = ({ mode, every }) =>
     mode === 'random' ? 'randomly every 1–5 moves' : `every ${every} move${every > 1 ? 's' : ''}`;
 
   function renderVariantInfo() {
-    const isFlip = variantSelect.value === 'flipflop';
-    flipSettings.hidden = !isFlip;
-    flipEveryLabel.hidden = flipMode.value === 'random';
+    const v = variantSelect.value;
+    scheduleSettings.hidden = v !== 'flipflop' && v !== 'rotate';
+    scheduleEveryLabel.hidden = scheduleMode.value === 'random';
+    scheduleModeText.textContent = v === 'rotate' ? 'When' : 'Switch sides';
+    axisLabel.hidden = v !== 'rotate';
 
     let text = VARIANTS[game.variant].description;
-    if (flipSchedule) text += ` Switching ${flipLabel(flipSchedule)}.`;
-    const pick = flipChoice();
-    if (variantSelect.value !== game.variant) {
-      text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[variantSelect.value].name} starts with the next new game.`;
-    } else if (flipSchedule && (pick.mode !== flipSchedule.mode || (pick.mode === 'fixed' && pick.every !== flipSchedule.every))) {
-      text += ` Switching ${flipLabel(pick)} starts with the next new game.`;
+    if (flipSchedule) text += ` Switching ${scheduleLabel(flipSchedule)}.`;
+    if (rotSchedule) text += ` Shifting ${AXIS_NAMES[rotAxis]} ${scheduleLabel(rotSchedule)}.`;
+    const sched = flipSchedule || rotSchedule;
+    const pick = scheduleChoice();
+    if (v !== game.variant) {
+      text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[v].name} starts with the next new game.`;
+    } else if (sched && (pick.mode !== sched.mode || (pick.mode === 'fixed' && pick.every !== sched.every) ||
+        (rotSchedule && axisSelect.value !== rotAxis))) {
+      text += ' The new settings start with the next new game.';
     }
     variantInfo.textContent = text;
   }
 
-  function renderMoveList() {
+  function renderMoveList(status) {
     const sans = game.sanHistory;
     let html = '';
-    const swaps = new Set(flipSchedule ? flipSchedule.pointsUpTo(sans.length) : []);
+    const sched = flipSchedule || rotSchedule;
+    // A move that ends the game ends it before the swap / shift.
+    const marks = new Set(sched ? sched.pointsUpTo(sans.length).filter((p) => !(status.over && p === sans.length)) : []);
+    const markAttr = flipSchedule ? ' data-mark="⇄" title="Sides switched"' : ' data-mark="↻" title="Board shifted"';
     for (let i = 0; i < sans.length; i += 2) {
       const cur = (j) => (j === sans.length - 1 ? ' class="current"' : '');
-      const swap = swaps.has(i + 2) ? ' class="swap" title="Sides switched"' : '';
+      const swap = marks.has(i + 2) ? markAttr : '';
       html += `<li${swap}><span class="num">${i / 2 + 1}.</span><span${cur(i)}>${sans[i]}</span>` +
         `<span${cur(i + 1)}>${sans[i + 1] || ''}</span></li>`;
     }
@@ -245,7 +366,7 @@
     // Pieces each side has captured, and the material balance.
     const taken = { w: [], b: [] };
     for (const h of game.history) {
-      if (h.m.captured) taken[colorOf(h.m.piece)].push(h.m.captured);
+      if (h.m && h.m.captured) taken[colorOf(h.m.piece)].push(h.m.captured);
     }
     let material = 0;
     for (const p of game.board) {
@@ -268,7 +389,7 @@
 
   // ---- Input --------------------------------------------------------------
 
-  const canPlayerMove = () => !thinking && game.turn === playerColor && !game.status().over;
+  const canPlayerMove = () => !thinking && !animating && game.turn === playerColor && !game.status().over;
 
   function select(sq) {
     selected = sq;
@@ -289,7 +410,7 @@
     game.move(m);
     clearSelection();
     render();
-    maybeBotMove();
+    advance();
   }
 
   function showPromotion(candidates) {
@@ -396,21 +517,24 @@
   function newGame() {
     gameToken++;
     thinking = false;
+    animating = false;
     pending = null;
     promoEl.hidden = true;
     const choice = colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
     game = new Chess(START_FEN, { variant: variantSelect.value });
-    const pick = flipChoice();
-    flipSchedule = game.variant === 'flipflop' ? FlipFlop.createSchedule(pick.mode, pick.every) : null;
+    const pick = scheduleChoice();
+    flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
+    rotSchedule = game.variant === 'rotate' ? Schedule.createSchedule(pick.mode, pick.every) : null;
+    rotAxis = axisSelect.value;
     clearSelection();
     render();
     maybeBotMove();
   }
 
   function undo() {
-    if (thinking || !game.sanHistory.length) return;
+    if (thinking || animating || !game.sanHistory.length) return;
     gameToken++;
     promoEl.hidden = true;
     game.undo();
@@ -435,9 +559,10 @@
     else render();
   };
   variantSelect.addEventListener('change', settingChanged);
-  flipMode.addEventListener('change', settingChanged);
-  flipEvery.addEventListener('change', () => {
-    flipEvery.value = FlipFlop.clampEvery(flipEvery.value);
+  scheduleMode.addEventListener('change', settingChanged);
+  axisSelect.addEventListener('change', settingChanged);
+  scheduleEvery.addEventListener('change', () => {
+    scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
     settingChanged();
   });
 

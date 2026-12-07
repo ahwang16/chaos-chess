@@ -6,6 +6,8 @@
  *   options.handOver: the mover is about to take over the other side (flip-flop
  *   variant), so pick the move that is best for the opponent, unless it wins
  *   on the spot.
+ *   options.rotate: 'cols' | 'rows' | 'both': the board shifts right after this
+ *   move (rotate variant), so judge each move by the position after the shift.
  */
 (function (root) {
   'use strict';
@@ -198,6 +200,7 @@
 
   function bestMove(game, level = 'medium', options = {}) {
     const handOver = !!options.handOver;
+    const rotate = options.rotate || null;
     const cfg = LEVELS[level] || LEVELS.medium;
     const rootMoves = orderMoves(game.moves());
     if (!rootMoves.length) return null;
@@ -219,7 +222,13 @@
           game._make(m);
           // Window shifted by this move's noise so pruning stays correct.
           let s;
-          if (!handOver) {
+          if (rotate) {
+            // The shift only happens if this move doesn't end the game.
+            const shift = game.half < 100 && game.moves().length > 0;
+            if (shift) game._rotate(rotate);
+            s = -search(depth - 1, -Infinity, -(alpha - n), 1) + n;
+            if (shift) game._unmake();
+          } else if (!handOver) {
             s = -search(depth - 1, -Infinity, -(alpha - n), 1) + n;
           } else if (game.moves().length === 0) {
             // The game ends before the sides swap: mate wins, stalemate draws.

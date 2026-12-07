@@ -1,13 +1,14 @@
 /*
- * Flip-flop variant: when the players swap sides.
+ * Schedules for the flip-flop and rotating variants: after which moves the
+ * sides swap (flip-flop) or the board shifts (rotating).
  *
- * A "move" here is a full move (white and black). Sides swap after black's
- * move, i.e. after an even number of plies, so the swap points are plies
+ * A "move" here is a full move (white and black). Events happen after black's
+ * move, i.e. after an even number of plies, so the event ("swap") points are plies
  * 2*n1, 2*n1 + 2*n2, ... where each n is the fixed interval or a fresh random
  * 1-5. The schedule is drawn once per game and extended lazily, so undo never
  * re-rolls it.
  *
- * ChessFlipFlop.createSchedule(mode, every, rng) -> schedule
+ * ChessSchedule.createSchedule(mode, every, rng) -> schedule
  *   mode: 'fixed' | 'random', every: interval for 'fixed', rng: () => [0, 1)
  */
 (function (root) {
@@ -57,5 +58,5 @@
 
   const api = { createSchedule, clampEvery, DEFAULT_EVERY, RANDOM_MIN, RANDOM_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.ChessFlipFlop = api;
+  root.ChessSchedule = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -28,21 +28,28 @@
     <aside class="panel">
       <h1>Chaos Chess</h1>
       <div class="status" id="status" aria-live="polite"></div>
-      <div class="flip-info" id="flipInfo" hidden></div>
+      <div class="schedule-info" id="scheduleInfo" hidden></div>
 
       <div class="controls">
         <label class="wide">Variant
           <select id="variantSelect"></select>
         </label>
-        <div class="flip-settings wide" id="flipSettings" hidden>
-          <label>Switch sides
-            <select id="flipMode">
+        <label class="wide" id="axisLabel" hidden>Shift
+          <select id="axisSelect">
+            <option value="cols">Columns (h → a)</option>
+            <option value="rows">Rows (8 → 1)</option>
+            <option value="both">Both</option>
+          </select>
+        </label>
+        <div class="schedule-settings wide" id="scheduleSettings" hidden>
+          <label><span id="scheduleModeText">Switch sides</span>
+            <select id="scheduleMode">
               <option value="fixed">Every N moves</option>
               <option value="random">Randomly (1–5)</option>
             </select>
           </label>
-          <label id="flipEveryLabel">Moves (N)
-            <input type="number" id="flipEvery" min="1" max="99" value="3">
+          <label id="scheduleEveryLabel">Moves (N)
+            <input type="number" id="scheduleEvery" min="1" max="99" value="3">
           </label>
         </div>
         <label>Play as
@@ -75,7 +82,7 @@
 
   <script src="js/engine.js"></script>
   <script src="js/ai.js"></script>
-  <script src="js/flipflop.js"></script>
+  <script src="js/schedule.js"></script>
   <script src="js/ui.js"></script>
 </body>
 </html>

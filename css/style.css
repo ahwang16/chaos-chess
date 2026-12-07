@@ -66,7 +66,7 @@ body {
 .sq::before, .sq::after { content: none; position: absolute; pointer-events: none; }
 .sq.last::before { content: ""; inset: 0; background: rgba(240, 205, 60, 0.38); }
 .sq.selected::before { content: ""; inset: 0; background: rgba(240, 190, 30, 0.6); }
-.sq.check::before {
+.sq.check::before, .sq.exposed::before {
   content: "";
   inset: 0;
   background: radial-gradient(circle, rgba(230, 30, 30, 0.95) 0%, rgba(230, 30, 30, 0.5) 40%, transparent 72%);
@@ -119,6 +119,17 @@ body {
   align-items: center;
   justify-content: center;
   transform: scale(1.12);
+}
+
+/* Board shift (rotating variant): the copy of a piece sliding off the edge. */
+.leaving {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .coord {
@@ -210,10 +221,10 @@ body {
   0% { color: var(--bg); background: var(--accent); }
   100% { color: var(--text); background: var(--panel-2); }
 }
-.flip-info { margin: -6px 0 0; font-size: 13px; color: var(--accent); }
+.schedule-info { margin: -6px 0 0; font-size: 13px; color: var(--accent); }
 
-.flip-settings { display: flex; gap: 10px; }
-.flip-settings[hidden], .controls label[hidden] { display: none; }
+.schedule-settings { display: flex; gap: 10px; }
+.schedule-settings[hidden], .controls label[hidden] { display: none; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .controls .wide { flex-basis: 100%; }
@@ -269,8 +280,8 @@ button.primary:hover { background: #f0c45c; }
 .moves li:nth-child(even) { background: rgba(255, 255, 255, 0.03); }
 .moves .num { color: var(--muted); }
 .moves .current { color: var(--accent); font-weight: 700; }
-.moves li.swap { border-bottom: 1px dashed var(--accent); }
-.moves li.swap::after { content: '⇄'; position: absolute; right: 10px; color: var(--accent); }
+.moves li[data-mark] { border-bottom: 1px dashed var(--accent); }
+.moves li[data-mark]::after { content: attr(data-mark); position: absolute; right: 10px; color: var(--accent); }
 .moves li { position: relative; }
 
 @media (max-width: 720px) {

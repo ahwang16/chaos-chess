@@ -30,6 +30,15 @@ Either:
   board turns around so your pieces stay at the bottom, and the move list marks each switch with ⇄.
   The bot knows when a switch is coming: on its last move before one, it plays for the side it is
   about to take over (unless it can win on the spot). You can do the same.
+- **Rotating**: regular rules, but every few moves the whole board shifts by one, carrying the pieces
+  along: the h-file wraps around to become the new a-file (everything else moves one file right),
+  the 8th rank wraps around to become the new 1st rank (everything else moves one rank up), or both.
+  Pick the direction and the timing: every *N* full moves (default 3) or randomly (1 to 5 moves,
+  re-rolled after each shift). Shifts happen after Black's move and are animated. A pawn shifted onto
+  its last rank becomes a queen, and a shift cancels castling rights and en passant. A shift can leave
+  the player who just moved in check: kings are never captured, so the other player moves as usual
+  and the checked player must then get out of check (or is mated). A shift can also give check or
+  mate by itself. The bot looks at the position after the shift when choosing its last move before one.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -50,12 +59,13 @@ index.html       page markup
 css/style.css    styles (board size and colors are CSS variables at the top)
 js/engine.js     rules (all variants): move generation, make/unmake, SAN, game status
 js/ai.js         bot: negamax + alpha-beta, quiescence search, piece-square tables
-js/flipflop.js   flip-flop variant: when the sides swap
+js/schedule.js   flip-flop and rotating variants: when the sides swap / the board shifts
 js/worker.js     runs the bot in a Web Worker so the UI stays responsive
 js/ui.js         rendering and input
 tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot sanity)
                  node tests/wrap.js   (wrap-around variant)
                  node tests/flipflop.js (flip-flop variant)
+                 node tests/rotate.js (rotating variant)
 ```
 
 ## Putting it on your GitHub Pages site
