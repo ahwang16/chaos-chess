@@ -123,7 +123,10 @@
       const white = p < 'a';
       const t = white ? p.toLowerCase() : p;
       const idx = white ? sq : sq ^ 56;
-      let v = VALUE[t] + (t === 'k' ? kingTable[idx] : PST[t][idx]);
+      // Behind enemy lines: the king's shelter is on the far rank with its own pieces,
+      // so in the middlegame it reads the king table upside down.
+      const kIdx = game.behind && kingTable === KING_MID ? idx ^ 56 : idx;
+      let v = VALUE[t] + (t === 'k' ? kingTable[kIdx] : PST[t][idx]);
       // Vatican: a pope (bishop) that jumps over its own pieces is worth more.
       if (t === 'b' && game.vatican) v += POPE_BONUS;
       // Vatican't: a bishop that can't capture only gets in the way.

@@ -65,6 +65,11 @@
  *             Pawns on their starting (back) rank may step one or two squares
  *             (en passant as usual). Castling works as usual, but along
  *             the 2nd/7th rank, where the king and rooks start.
+ *   behind    regular chess from a start with the back ranks swapped
+ *             (BEHIND_FEN): each side's pieces start on the far rank, behind
+ *             the other side's pawns. Castling works as usual, along the rank
+ *             where the king and rooks start (White on the 8th, Black on the 1st).
+ *             A pawn on its starting rank (2nd/7th) can't be captured.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -80,6 +85,8 @@
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   // Frontier: the first two ranks swapped, so the pieces stand in front of the pawns.
   const FRONTIER_FEN = 'pppppppp/rnbqkbnr/8/8/8/8/RNBQKBNR/PPPPPPPP w KQkq - 0 1';
+  // Behind enemy lines: the back ranks swapped, so each side's pieces stand behind the other side's pawns.
+  const BEHIND_FEN = 'RNBQKBNR/pppppppp/8/8/8/8/PPPPPPPP/rnbqkbnr w KQkq - 0 1';
 
   const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
   const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -164,6 +171,14 @@
         'bishops, rooks, queen and king. A pawn on its back rank may step one or two squares. Castling works as ' +
         'usual, along the 2nd (or 7th) rank where the king and rooks start.',
     },
+    behind: {
+      name: 'Behind enemy lines',
+      fen: BEHIND_FEN,
+      description: 'The back rows are swapped: your knights, bishops, rooks, queen and king start on the far side ' +
+        'of the board, behind the other side\'s pawns (White\'s on the 8th rank, Black\'s on the 1st). Pawns start ' +
+        'and move as usual, but a pawn still on its starting row can\'t be captured. Castling works as usual, ' +
+        'along the rank where the king and rooks start.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -189,6 +204,9 @@
   // Frontier: the king and rooks start one rank further in (e2, a2, h2 / e7, a7, h7).
   const FRONTIER_RIGHTS_MASK = new Array(64).fill(15);
   for (const [sq, m] of [[55, 1], [48, 2], [52, 3], [15, 4], [8, 8], [12, 12]]) FRONTIER_RIGHTS_MASK[sq] = ~m & 15;
+  // Behind enemy lines: White's king and rooks start on e8/a8/h8, Black's on e1/a1/h1.
+  const BEHIND_RIGHTS_MASK = new Array(64).fill(15);
+  for (const [sq, m] of [[7, 1], [0, 2], [4, 3], [63, 4], [56, 8], [60, 12]]) BEHIND_RIGHTS_MASK[sq] = ~m & 15;
 
   const isWhite = (p) => p >= 'A' && p <= 'Z';
   const colorOf = (p) => (isWhite(p) ? 'w' : 'b');
@@ -206,7 +224,7 @@
   class Chess {
     constructor(fen, options = {}) {
       this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
-      // A variant with its own starting position (frontier) uses it by default.
+      // A variant with its own starting position (frontier, behind) uses it by default.
       if (fen == null) fen = VARIANTS[this.variant].fen || START_FEN;
       this.wrap = this.variant === 'wrap';
       this.kirby = this.variant === 'kirby';
@@ -216,7 +234,10 @@
       this.vatican = this.variant === 'vatican';
       this.vaticant = this.variant === 'vaticant';
       this.frontier = this.variant === 'frontier';
-      this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : RIGHTS_MASK;
+      this.behind = this.variant === 'behind';
+      this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : this.behind ? BEHIND_RIGHTS_MASK : RIGHTS_MASK;
+      // Where each king starts, and so castles from.
+      this.kingHome = this.frontier ? { w: 52, b: 12 } : this.behind ? { w: 4, b: 60 } : { w: 60, b: 4 };
       this.load(fen);
     }
 
@@ -474,6 +495,17 @@
           m.becomes = pawn;
         }
       }
+      if (this.behind) {
+        // A pawn on its starting rank can't be captured (en passant takes a
+        // pawn that has already left it).
+        const home = us === 'w' ? 1 : 6, pawn = us === 'w' ? 'p' : 'P';
+        let k = 0;
+        for (const m of moves) {
+          if (m.captured === pawn && m.flag !== 'ep' && (m.to >> 3) === home) continue;
+          moves[k++] = m;
+        }
+        moves.length = k;
+      }
       if (this.catan) {
         this._houseFilter(us, moves);
         if (!capturesOnly) this._houseMoves(us, moves);
@@ -664,8 +696,8 @@
     _castleMoves(from, piece, us, moves) {
       const b = this.board, them = opposite(us), rights = this.castling;
       const safe = (...sqs) => sqs.every((s) => !this.isAttacked(s, them));
-      // The king's home square (e1/e8, or e2/e7 in frontier) and its rook.
-      const k = (us === 'w' ? 60 : 4) + (this.frontier ? (us === 'w' ? -8 : 8) : 0);
+      // The king's home square (e1/e8, e2/e7 in frontier, e8/e1 in behind) and its rook.
+      const k = this.kingHome[us];
       const R = us === 'w' ? 'R' : 'r', short = us === 'w' ? 1 : 4, long = us === 'w' ? 2 : 8;
       if (from !== k) return;
       if ((rights & short) && !b[k + 1] && !b[k + 2] && b[k + 3] === R && safe(k, k + 1, k + 2)) {
@@ -1122,7 +1154,7 @@
   /** Identifies a barter regardless of the order the pieces were offered in. */
   const barterKey = (t) => `${t.piece.toLowerCase()}@${t.to}:${t.give.slice().sort((a, b) => a - b).join(',')}`;
 
-  const api = { Chess, START_FEN, FRONTIER_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  const api = { Chess, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

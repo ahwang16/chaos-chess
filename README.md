@@ -101,6 +101,14 @@ Either:
   back rank may step one or two squares (en passant works as usual), and pawns promote on the far rank as
   usual. Castling works as usual, but along the 2nd (or 7th) rank where the king and rooks start: O-O takes
   the king to g2 and the rook to f2, O-O-O the king to c2 and the rook to d2.
+- **Behind enemy lines**: regular chess, but the back ranks are swapped: each side's knights, bishops, rooks,
+  queen and king start on the far side of the board, behind the other side's pawns (White's on the 8th rank,
+  Black's on the 1st). Pawns start and move as usual, so they can't capture the pieces behind them, and
+  promote on the far rank as usual. A pawn still on its starting row (the 2nd for White, the 7th for Black)
+  can't be captured, so neither side can just eat the other's pawns at the start; once a pawn moves off
+  that row it can be captured as usual (en passant too). Castling works as usual, along the rank where the king and rooks start:
+  White's O-O takes the king to g8 and the rook to f8, Black's O-O-O the king to c1 and the rook to d1. The
+  bot knows its king is safest back with its own pieces.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -136,6 +144,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/vatican.js (vatican variant)
                  node tests/vaticant.js (vatican't variant)
                  node tests/frontier.js (frontier variant)
+                 node tests/behind.js (behind enemy lines variant)
 ```
 
 ## Putting it on your GitHub Pages site
