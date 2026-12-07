@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, colorOf, opposite } = window.ChessEngine;
+  const { Chess, START_FEN, VARIANTS, colorOf, opposite } = window.ChessEngine;
   const AI = window.ChessAI;
 
   // Solid glyphs for both colors (styled via CSS); ︎ stops the pawn
@@ -20,6 +20,12 @@
   const promoBox = $('promoBox');
   const colorSelect = $('colorSelect');
   const levelSelect = $('levelSelect');
+  const variantSelect = $('variantSelect');
+  const variantInfo = $('variantInfo');
+
+  for (const [key, v] of Object.entries(VARIANTS)) {
+    variantSelect.add(new Option(v.name, key));
+  }
   const undoBtn = $('undoBtn');
 
   let game = new Chess();
@@ -62,7 +68,7 @@
   function requestBotMove(done) {
     if (worker) {
       pending = { id: ++requestId, done };
-      worker.postMessage({ id: pending.id, fen: game.fen(), level: levelSelect.value });
+      worker.postMessage({ id: pending.id, snapshot: game.snapshot(), level: levelSelect.value });
     } else {
       // Let the "thinking" status paint before the synchronous search.
       setTimeout(() => done(AI.bestMove(game, levelSelect.value)), 30);
@@ -114,6 +120,7 @@
     renderStatus(status);
     renderMoveList();
     renderPlayers();
+    renderVariantInfo();
     undoBtn.disabled = thinking || game.sanHistory.length === 0;
   }
 
@@ -134,6 +141,14 @@
     }
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
+  }
+
+  function renderVariantInfo() {
+    let text = VARIANTS[game.variant].description;
+    if (variantSelect.value !== game.variant) {
+      text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[variantSelect.value].name} starts with the next new game.`;
+    }
+    variantInfo.textContent = text;
   }
 
   function renderMoveList() {
@@ -308,7 +323,7 @@
     const choice = colorSelect.value;
     playerColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     orientation = playerColor;
-    game = new Chess();
+    game = new Chess(START_FEN, { variant: variantSelect.value });
     clearSelection();
     render();
     maybeBotMove();
@@ -333,6 +348,11 @@
     render();
   });
   levelSelect.addEventListener('change', render);
+  variantSelect.addEventListener('change', () => {
+    // Switch right away if the game hasn't started; otherwise on the next new game.
+    if (game.sanHistory.length === 0) newGame();
+    else render();
+  });
 
   newGame();
 })();

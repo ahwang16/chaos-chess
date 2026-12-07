@@ -4,6 +4,14 @@
  * Board: array of 64 squares, index 0 = a8, 7 = h8, 56 = a1, 63 = h1.
  * Pieces: 'PNBRQK' for white, 'pnbrqk' for black, null for empty.
  *
+ * Variants (pass { variant } to the constructor):
+ *   standard  regular chess
+ *   wrap      the board is a torus: pieces leave one edge and re-enter on the
+ *             opposite one (left/right and top/bottom). A piece that has not
+ *             moved yet may not move (or attack) backwards, otherwise both kings
+ *             would start in check through the back rank. Pawns only wrap
+ *             sideways, when capturing.
+ *
  * Works as a classic <script> (exposes window.ChessEngine), inside a Web
  * Worker (self.ChessEngine), and in Node (module.exports).
  */
@@ -18,6 +26,19 @@
   const ORTHO = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   const ALL_DIRS = DIAG.concat(ORTHO);
   const PROMOTIONS = ['q', 'r', 'b', 'n'];
+
+  const VARIANTS = {
+    standard: { name: 'Standard', description: 'Regular chess.' },
+    wrap: {
+      name: 'Wrap-around',
+      description: 'The board wraps around: pieces can leave one edge and come back on the opposite side ' +
+        '(left/right and top/bottom), so a bishop on f1 can reach a4 through g2 and h3. ' +
+        'A piece cannot move backwards until it has moved once. Pawns only wrap sideways when capturing.',
+    },
+  };
+
+  // Starting squares, used to tell which pieces have not moved yet.
+  const START_BOARD = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
 
   // Castling rights bitmask: 1 = white O-O, 2 = white O-O-O, 4 = black O-O, 8 = black O-O-O.
   // Moving from or to one of these squares clears the matching rights.
@@ -35,13 +56,37 @@
   const onBoard = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
   const sqName = (sq) => 'abcdefgh'[sq & 7] + (8 - (sq >> 3));
   const sqIndex = (name) => (8 - parseInt(name[1], 10)) * 8 + (name.charCodeAt(0) - 97);
+  // Row index grows toward rank 1, so white moves "backwards" when dr > 0.
+  const isBackward = (dr, color) => (color === 'w' ? dr > 0 : dr < 0);
+  // Square reached from (r, c) by (dr, dc) on the torus (& 7 also wraps negatives).
+  const wrapSq = (r, c) => (r & 7) * 8 + (c & 7);
 
   class Chess {
-    constructor(fen = START_FEN) {
+    constructor(fen = START_FEN, options = {}) {
+      this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
+      this.wrap = this.variant === 'wrap';
       this.load(fen);
     }
 
+    /** Rebuild a game from snapshot() output (used to hand a game to the worker). */
+    static fromSnapshot(snap) {
+      const g = new Chess(snap.fen, { variant: snap.variant });
+      for (const m of snap.moves) {
+        if (!g.move(m)) throw new Error(`illegal move in snapshot: ${sqName(m.from)}${sqName(m.to)}`);
+      }
+      return g;
+    }
+
+    snapshot() {
+      return {
+        variant: this.variant,
+        fen: this.startFen,
+        moves: this.history.map(({ m }) => ({ from: m.from, to: m.to, promotion: m.promotion || null })),
+      };
+    }
+
     load(fen) {
+      this.startFen = fen;
       const [placement, turn, castling, ep, half, full] = fen.trim().split(/\s+/);
       this.board = new Array(64).fill(null);
       let sq = 0;
@@ -58,6 +103,10 @@
       this.ep = ep && ep !== '-' ? sqIndex(ep) : -1;
       this.half = parseInt(half, 10) || 0;
       this.full = parseInt(full, 10) || 1;
+      // unmoved[sq]: the piece on sq has not moved yet. FEN cannot record this,
+      // so assume a piece on its starting square never left it. Empty squares
+      // are always false.
+      this.unmoved = this.board.map((p, i) => p !== null && p === START_BOARD[i]);
 
       this.history = [];    // undo records (public moves, plus temporary search moves)
       this.sanHistory = []; // SAN of public moves only
@@ -89,7 +138,9 @@
     positionKey() {
       let k = '';
       for (const p of this.board) k += p || '.';
-      return k + this.turn + this.castling + this.ep;
+      k += this.turn + this.castling + this.ep;
+      if (this.wrap) for (const u of this.unmoved) k += u ? '1' : '0';
+      return k;
     }
 
     kingSquare(color) {
@@ -98,6 +149,7 @@
 
     /** Is `sq` attacked by any piece of color `by`? */
     isAttacked(sq, by) {
+      if (this.wrap) return this._isAttackedWrap(sq, by);
       const b = this.board;
       const r = sq >> 3, c = sq & 7;
       const w = by === 'w';
@@ -140,6 +192,45 @@
       return false;
     }
 
+    _isAttackedWrap(sq, by) {
+      const b = this.board, un = this.unmoved;
+      const r = sq >> 3, c = sq & 7;
+      const w = by === 'w';
+      // An attacker at sq + (dr, dc) reaches sq by moving (-dr, -dc); an
+      // unmoved piece may not do that if it is a backwards move.
+      const blocked = (from, dr) => un[from] && isBackward(-dr, by);
+
+      // Pawns wrap sideways only.
+      const pr = w ? r + 1 : r - 1;
+      const pawn = w ? 'P' : 'p';
+      if (pr >= 0 && pr < 8) {
+        if (b[pr * 8 + ((c - 1) & 7)] === pawn || b[pr * 8 + ((c + 1) & 7)] === pawn) return true;
+      }
+
+      const N = w ? 'N' : 'n', K = w ? 'K' : 'k';
+      const B = w ? 'B' : 'b', R = w ? 'R' : 'r', Q = w ? 'Q' : 'q';
+
+      for (const [dr, dc] of KNIGHT) {
+        const s = wrapSq(r + dr, c + dc);
+        if (b[s] === N && !blocked(s, dr)) return true;
+      }
+      for (const [dr, dc] of KING) {
+        const s = wrapSq(r + dr, c + dc);
+        if (b[s] === K && !blocked(s, dr)) return true;
+      }
+      for (const [dr, dc] of ALL_DIRS) {
+        const diag = dr !== 0 && dc !== 0;
+        for (let k = 1; k < 8; k++) {
+          const s = wrapSq(r + dr * k, c + dc * k);
+          const p = b[s];
+          if (!p) continue;
+          if ((p === Q || p === (diag ? B : R)) && !blocked(s, dr)) return true;
+          break;
+        }
+      }
+      return false;
+    }
+
     inCheck() {
       return this.isAttacked(this.kingSquare(this.turn), opposite(this.turn));
     }
@@ -153,14 +244,16 @@
         const p = b[sq];
         if (!p || colorOf(p) !== us) continue;
         const r = sq >> 3, c = sq & 7;
+        const step = this.wrap ? this._wrapStepMoves : this._stepMoves;
+        const slide = this.wrap ? this._wrapSlideMoves : this._slideMoves;
         switch (p.toLowerCase()) {
           case 'p': this._pawnMoves(sq, r, c, p, us, capturesOnly, moves); break;
-          case 'n': this._stepMoves(sq, r, c, p, us, KNIGHT, capturesOnly, moves); break;
-          case 'b': this._slideMoves(sq, r, c, p, us, DIAG, capturesOnly, moves); break;
-          case 'r': this._slideMoves(sq, r, c, p, us, ORTHO, capturesOnly, moves); break;
-          case 'q': this._slideMoves(sq, r, c, p, us, ALL_DIRS, capturesOnly, moves); break;
+          case 'n': step.call(this, sq, r, c, p, us, KNIGHT, capturesOnly, moves); break;
+          case 'b': slide.call(this, sq, r, c, p, us, DIAG, capturesOnly, moves); break;
+          case 'r': slide.call(this, sq, r, c, p, us, ORTHO, capturesOnly, moves); break;
+          case 'q': slide.call(this, sq, r, c, p, us, ALL_DIRS, capturesOnly, moves); break;
           case 'k':
-            this._stepMoves(sq, r, c, p, us, KING, capturesOnly, moves);
+            step.call(this, sq, r, c, p, us, KING, capturesOnly, moves);
             if (!capturesOnly) this._castleMoves(sq, p, us, moves);
             break;
         }
@@ -194,8 +287,11 @@
         }
       }
       for (const dc of [-1, 1]) {
-        const cc = c + dc;
-        if (cc < 0 || cc > 7) continue;
+        let cc = c + dc;
+        if (cc < 0 || cc > 7) {
+          if (!this.wrap) continue;
+          cc &= 7; // wrap-around: captures can cross the side edge
+        }
         const to = r1 * 8 + cc;
         const target = b[to];
         if (target && colorOf(target) !== us) add(to, target);
@@ -231,6 +327,42 @@
             break;
           }
           rr += dr; cc += dc;
+        }
+      }
+    }
+
+    _wrapStepMoves(from, r, c, piece, us, offsets, capturesOnly, moves) {
+      const b = this.board, fresh = this.unmoved[from];
+      for (const [dr, dc] of offsets) {
+        if (fresh && isBackward(dr, us)) continue;
+        const to = wrapSq(r + dr, c + dc);
+        const target = b[to];
+        if (!target) { if (!capturesOnly) moves.push({ from, to, piece, captured: null }); }
+        else if (colorOf(target) !== us) moves.push({ from, to, piece, captured: target });
+      }
+    }
+
+    _wrapSlideMoves(from, r, c, piece, us, dirs, capturesOnly, moves) {
+      const b = this.board, fresh = this.unmoved[from];
+      const start = moves.length;
+      // On a torus two directions can reach the same square (e.g. a rook on an
+      // empty rank); keep one move per target.
+      const seen = (to) => {
+        for (let i = start; i < moves.length; i++) if (moves[i].to === to) return true;
+        return false;
+      };
+      for (const [dr, dc] of dirs) {
+        if (fresh && isBackward(dr, us)) continue;
+        // 7 steps at most: the 8th lands back on the starting square.
+        for (let k = 1; k < 8; k++) {
+          const to = wrapSq(r + dr * k, c + dc * k);
+          const target = b[to];
+          if (!target) {
+            if (!capturesOnly && !seen(to)) moves.push({ from, to, piece, captured: null });
+          } else {
+            if (colorOf(target) !== us && !seen(to)) moves.push({ from, to, piece, captured: target });
+            break;
+          }
         }
       }
     }
@@ -272,17 +404,25 @@
     // ---- Make / unmake (fast, used by search) -----------------------------
 
     _make(m) {
-      const b = this.board, us = this.turn;
-      this.history.push({ m, castling: this.castling, ep: this.ep, half: this.half, full: this.full });
+      const b = this.board, un = this.unmoved, us = this.turn;
+      const rec = { m, castling: this.castling, ep: this.ep, half: this.half, full: this.full,
+        unFrom: un[m.from], unTo: un[m.to], unExtra: false };
+      this.history.push(rec);
+      un[m.from] = false;
+      un[m.to] = false;
 
       b[m.from] = null;
       b[m.to] = m.promotion ? (us === 'w' ? m.promotion.toUpperCase() : m.promotion) : m.piece;
       if (m.flag === 'ep') {
-        b[m.to + (us === 'w' ? 8 : -8)] = null;
+        const cap = m.to + (us === 'w' ? 8 : -8);
+        b[cap] = null;
+        rec.unExtra = un[cap]; un[cap] = false;
       } else if (m.flag === 'K') {
         b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = null;
+        rec.unExtra = un[m.to + 1]; un[m.to + 1] = false;
       } else if (m.flag === 'Q') {
         b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = null;
+        rec.unExtra = un[m.to - 2]; un[m.to - 2] = false;
       }
 
       this.castling &= RIGHTS_MASK[m.from] & RIGHTS_MASK[m.to];
@@ -295,9 +435,14 @@
     _unmake() {
       const u = this.history.pop();
       if (!u) return null;
-      const m = u.m, b = this.board;
+      const m = u.m, b = this.board, un = this.unmoved;
       this.turn = opposite(this.turn);
       const us = this.turn;
+      un[m.from] = u.unFrom;
+      un[m.to] = u.unTo;
+      if (m.flag === 'ep') un[m.to + (us === 'w' ? 8 : -8)] = u.unExtra;
+      else if (m.flag === 'K') un[m.to + 1] = u.unExtra;
+      else if (m.flag === 'Q') un[m.to - 2] = u.unExtra;
 
       b[m.from] = m.piece;
       if (m.flag === 'ep') {
@@ -416,7 +561,7 @@
     }
   }
 
-  const api = { Chess, START_FEN, colorOf, opposite, sqName, sqIndex };
+  const api = { Chess, START_FEN, VARIANTS, colorOf, opposite, sqName, sqIndex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chess</title>
+  <title>Chaos Chess</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -26,10 +26,13 @@
     </section>
 
     <aside class="panel">
-      <h1>Chess</h1>
+      <h1>Chaos Chess</h1>
       <div class="status" id="status" aria-live="polite"></div>
 
       <div class="controls">
+        <label class="wide">Variant
+          <select id="variantSelect"></select>
+        </label>
         <label>Play as
           <select id="colorSelect">
             <option value="w">White</option>
@@ -45,6 +48,8 @@
           </select>
         </label>
       </div>
+
+      <p class="variant-info" id="variantInfo"></p>
 
       <div class="buttons">
         <button id="newBtn" class="primary">New game</button>

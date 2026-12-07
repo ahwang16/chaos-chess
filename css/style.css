@@ -206,7 +206,8 @@ body {
 }
 .status.over { color: var(--bg); background: var(--accent); }
 
-.controls { display: flex; gap: 10px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.controls label.wide { flex-basis: 100%; }
 .controls label {
   flex: 1;
   display: flex;
@@ -228,6 +229,8 @@ select, button {
   padding: 8px 10px;
 }
 select { text-transform: none; letter-spacing: 0; }
+
+.variant-info { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { background: #3b414d; }
 button:disabled { opacity: 0.45; cursor: default; }

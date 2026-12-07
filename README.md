@@ -1,6 +1,6 @@
-# Chess
+# Chaos Chess
 
-A small, dependency-free chess game: you against a bot, in the browser.
+A small, dependency-free chess game with variants: you against a bot, in the browser.
 Plain HTML/CSS/JavaScript with no build step, so it can be dropped into any static site (e.g. GitHub Pages).
 
 ## Play locally
@@ -14,6 +14,18 @@ Either:
   python3 -m http.server 8000
   # then open http://localhost:8000
   ```
+
+## Variants
+
+- **Standard**: regular chess.
+- **Wrap-around**: the board wraps around like a donut. Pieces can leave one edge and come back on the
+  opposite one, left/right *and* top/bottom (a bishop on f1 can reach a4 through g2 and h3).
+  A piece cannot move or attack backwards until it has moved once. Without that rule, both kings
+  would start in check through their own back rank. Pawns wrap only sideways, when capturing
+  (en passant too). Castling works as usual.
+
+Pick the variant in the side panel. It takes effect right away if no move has been played yet,
+otherwise with the next new game.
 
 ## Features
 
@@ -29,11 +41,12 @@ Either:
 ```
 index.html       page markup
 css/style.css    styles (board size and colors are CSS variables at the top)
-js/engine.js     rules: move generation, make/unmake, SAN, game status
+js/engine.js     rules (all variants): move generation, make/unmake, SAN, game status
 js/ai.js         bot: negamax + alpha-beta, quiescence search, piece-square tables
 js/worker.js     runs the bot in a Web Worker so the UI stays responsive
 js/ui.js         rendering and input
 tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot sanity)
+                 node tests/wrap.js   (wrap-around variant)
 ```
 
 ## Putting it on your GitHub Pages site
