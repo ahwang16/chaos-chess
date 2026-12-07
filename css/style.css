@@ -284,6 +284,72 @@ button.primary:hover { background: #f0c45c; }
 .moves li[data-mark]::after { content: attr(data-mark); position: absolute; right: 10px; color: var(--accent); }
 .moves li { position: relative; }
 
+/* ---- Monopoly barters ----------------------------------------------- */
+
+.sq.offered::before {
+  content: "";
+  inset: 0;
+  background: repeating-linear-gradient(45deg, rgba(200, 50, 40, 0.42) 0 6px, rgba(200, 50, 40, 0.22) 6px 12px);
+}
+.sq.offered .piece:not(.preview) { opacity: 0.55; }
+.piece.preview {
+  position: absolute;
+  z-index: 2;
+  opacity: 0.85;
+  pointer-events: none;
+  animation: preview-pulse 1.4s ease-in-out infinite;
+}
+@keyframes preview-pulse {
+  0%, 100% { transform: scale(0.9); }
+  50% { transform: scale(1.02); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece.preview { animation: none; }
+}
+
+.barter[hidden], .barter [hidden] { display: none; }
+.barter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel-2);
+  border-radius: 6px;
+  border-left: 3px solid var(--accent);
+}
+.barter-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.barter-title { font-weight: 700; }
+.barter-msg { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.barter-pool { display: flex; flex-wrap: wrap; gap: 6px; }
+.barter-pool button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--light);
+  border: 2px solid transparent;
+}
+.barter-pool button:hover:not(:disabled) { background: #fff; }
+.barter-pool button.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.barter-pool .piece { font-size: 32px; cursor: pointer; }
+.barter-pool .count {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d1d1d;
+}
+.barter-place {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
 @media (max-width: 720px) {
   .panel { margin-top: 0; width: var(--size); }
 }

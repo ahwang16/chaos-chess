@@ -47,6 +47,19 @@ Either:
   the corner as usual. A switch can leave the side that just moved in check: kings are never captured,
   so the switched side moves as usual and the checked side must then get out of check. The bot
   sees its own switched pieces before choosing its move, but can't predict later switches.
+- **Monopoly**: regular chess, plus trading. On your turn, instead of moving, you can offer some of your
+  pieces (not the king) to get back one of your captured pieces: click **Offer a trade…**, pick the
+  piece to bring back, click the pieces you offer on the board, and choose which of their squares it
+  comes back on. If the bot accepts, the pieces you offered leave the board (they count as captured, so
+  they can be traded back later) and the returning piece takes its square: that is your move. If it
+  declines, you move as usual. One offer per turn. A pawn can't come back on the 1st or 8th rank, a
+  trade can't leave your king in check (it can give check), and trading a piece for the same kind of
+  piece isn't allowed. The bot accepts only trades that its search finds worse for you than your best
+  regular move. It can offer you trades too: only ones that look fair on material (it gives at least as
+  much as it gets back) but that it calculates are tactically good for it. Accept, or decline and it
+  makes a regular move instead. A declined offer isn't repeated. Trades appear in the move list as the
+  piece brought back, its square and the pieces given, e.g. `Q@b1(R+N)`. The bot doesn't foresee trades
+  further ahead in its search.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -75,6 +88,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/flipflop.js (flip-flop variant)
                  node tests/rotate.js (rotating variant)
                  node tests/switcheroo.js (switcheroo variant)
+                 node tests/monopoly.js (monopoly variant)
 ```
 
 ## Putting it on your GitHub Pages site

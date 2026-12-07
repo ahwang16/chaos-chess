@@ -22,6 +22,11 @@
  *             than the king stay where they are, but their types are shuffled
  *             among them. The UI calls it before each move from White's
  *             second move on (both first moves are standard).
+ *   monopoly  regular chess, plus barters (see barter()): instead of moving,
+ *             the side to move may give up some of its own pieces (not the
+ *             king) to bring back one of its captured pieces, which goes on
+ *             the square of one of the pieces given. The other side has to
+ *             agree; that is up to the UI and the bot (ai.js).
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -73,6 +78,13 @@
         'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
         'then the checked player must get out of check.',
     },
+    monopoly: {
+      name: 'Monopoly',
+      description: 'Regular chess, plus trading. On your turn, instead of moving, you can offer some of your ' +
+        'pieces (not the king) to get back one of your captured pieces. If the other side accepts, the pieces ' +
+        'you offered leave the board (as if captured) and the returning piece goes on the square of one of them: ' +
+        'that is your move. If it declines, you move as usual. One offer per turn. The bot can offer you trades too.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -122,6 +134,7 @@
       for (const m of snap.moves) {
         if (m.rotate) { g.rotate(m.rotate); continue; }
         if (m.switch) { g.switchTo(m.switch.split('').map((p) => (p === '.' ? null : p))); continue; }
+        if (m.barter) { if (!g.barter(m.barter)) throw new Error('illegal barter in snapshot'); continue; }
         if (!g.move(m)) throw new Error(`illegal move in snapshot: ${sqName(m.from)}${sqName(m.to)}`);
       }
       return g;
@@ -131,8 +144,9 @@
       return {
         variant: this.variant,
         fen: this.startFen,
-        moves: this.history.map(({ m, rotate, switched }) => {
+        moves: this.history.map(({ m, rotate, switched, barter }) => {
           if (rotate) return { rotate };
+          if (barter) return { barter };
           if (switched) return { switch: switched.map((p) => p || '.').join('') };
           return { from: m.from, to: m.to, promotion: m.promotion || null };
         }),
@@ -523,9 +537,42 @@
       this.board = board.slice();
     }
 
+    /**
+     * Play a barter (monopoly variant) without checks: see barter(). Undone by
+     * _unmake(). The pieces given are kept in the record (`given`).
+     */
+    _barter(t) {
+      const us = this.turn;
+      const b = this.board.slice(), un = this.unmoved.slice();
+      this.history.push({ barter: t, given: t.give.map((sq) => this.board[sq]), board: this.board, unmoved: this.unmoved,
+        castling: this.castling, ep: this.ep, half: this.half, full: this.full });
+      for (const sq of t.give) {
+        b[sq] = null;
+        un[sq] = false;
+        this.castling &= RIGHTS_MASK[sq];
+      }
+      b[t.to] = us === 'w' ? t.piece.toUpperCase() : t.piece.toLowerCase();
+      this.board = b;
+      this.unmoved = un;
+      this.ep = -1;
+      this.half = 0;
+      if (us === 'b') this.full++;
+      this.turn = opposite(us);
+    }
+
     _unmake() {
       const u = this.history.pop();
       if (!u) return null;
+      if (u.barter) {
+        this.board = u.board;
+        this.unmoved = u.unmoved;
+        this.castling = u.castling;
+        this.ep = u.ep;
+        this.half = u.half;
+        this.full = u.full;
+        this.turn = opposite(this.turn);
+        return null;
+      }
       if (u.rotate || u.switched) {
         this.board = u.board;
         this.unmoved = u.unmoved;
@@ -644,6 +691,72 @@
       return before;
     }
 
+    /**
+     * Pieces of `color` that are off the board (captured, or given away in a
+     * barter) and not brought back, e.g. ['q', 'p', 'p'] for black. A captured
+     * promoted pawn counts as the piece it became.
+     */
+    offBoard(color) {
+      const out = [];
+      for (const h of this.history) {
+        if (h.m && h.m.captured) {
+          if (colorOf(h.m.captured) === color) out.push(h.m.captured);
+        } else if (h.barter && colorOf(h.given[0]) === color) {
+          out.push(...h.given);
+          out.splice(out.indexOf(color === 'w' ? h.barter.piece.toUpperCase() : h.barter.piece.toLowerCase()), 1);
+        }
+      }
+      return out;
+    }
+
+    /**
+     * Why barter `t` is not allowed for the side to move, or null if it is.
+     * t = { piece: 'q' | 'r' | 'b' | 'n' | 'p' (the piece to bring back),
+     *       give: [squares of the side to move's pieces to give up],
+     *       to: one of those squares, where the piece comes back }.
+     */
+    barterError(t) {
+      const us = this.turn;
+      if (this.variant !== 'monopoly') return 'Barters are only allowed in Monopoly.';
+      if (!t || !Array.isArray(t.give) || !t.give.length) return 'Offer at least one of your pieces.';
+      const piece = String(t.piece || '').toLowerCase();
+      if (!'qrbnp'.includes(piece) || !piece) return 'Pick a captured piece to bring back.';
+      if (!this.offBoard(us).some((p) => p.toLowerCase() === piece)) return 'That piece has not been captured.';
+      if (new Set(t.give).size !== t.give.length) return 'Each piece can only be offered once.';
+      for (const sq of t.give) {
+        const p = this.board[sq];
+        if (!p || colorOf(p) !== us) return 'You can only offer your own pieces.';
+        if (p.toLowerCase() === 'k') return 'The king can\'t be offered.';
+      }
+      if (t.give.length === 1 && this.board[t.give[0]].toLowerCase() === piece) {
+        return 'Trading a piece for the same kind of piece changes nothing.';
+      }
+      if (!t.give.includes(t.to)) return 'The piece must come back on the square of a piece you offer.';
+      if (piece === 'p' && (t.to < 8 || t.to >= 56)) return 'A pawn can\'t go on the 1st or 8th rank.';
+      this._barter(Object.assign({}, t, { piece }));
+      const exposed = this.isAttacked(this.kingSquare(us), opposite(us));
+      this._unmake();
+      return exposed ? 'That would leave your king in check.' : null;
+    }
+
+    /**
+     * Play an agreed barter (monopoly variant) as the side to move's move.
+     * Returns { barter, san } or null if not allowed (see barterError()).
+     * SAN: the piece brought back and its square, then the pieces given,
+     * e.g. Q@b1(R+N)+.
+     */
+    barter(t) {
+      if (this.barterError(t)) return null;
+      t = { piece: t.piece.toLowerCase(), give: t.give.slice(), to: t.to };
+      let san = `${t.piece.toUpperCase()}@${sqName(t.to)}(` +
+        t.give.map((sq) => this.board[sq].toUpperCase()).join('+') + ')';
+      this._barter(t);
+      if (this.inCheck()) san += this.moves().length ? '+' : '#';
+      this.sanHistory.push(san);
+      this.keys.push(this.positionKey());
+      return { barter: t, san };
+    }
+
     /** Takes back the last move, and any board shift or switch that followed it. */
     undo() {
       if (!this.sanHistory.length) return null;
@@ -663,6 +776,8 @@
         const h = this.history[i];
         if (h.rotate) { shifts.unshift(h.rotate); continue; }
         if (h.switched) continue;
+        // A barter has no from-square: the piece came back on `to`.
+        if (h.barter) return { from: -1, to: h.barter.to, barter: h.barter };
         let { from, to } = h.m;
         for (const axis of shifts) { from = rotateSq(from, axis); to = rotateSq(to, axis); }
         return Object.assign({}, h.m, { from, to });
@@ -737,7 +852,10 @@
     }
   }
 
-  const api = { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex };
+  /** Identifies a barter regardless of the order the pieces were offered in. */
+  const barterKey = (t) => `${t.piece.toLowerCase()}@${t.to}:${t.give.slice().sort((a, b) => a - b).join(',')}`;
+
+  const api = { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -2,9 +2,8 @@
 importScripts('engine.js', 'ai.js');
 
 self.onmessage = (e) => {
-  const { id, snapshot, level, options } = e.data;
+  const { id, snapshot, request } = e.data;
   // Replaying the moves restores variant state FEN can't hold (e.g. which pieces have moved).
   const game = self.ChessEngine.Chess.fromSnapshot(snapshot);
-  const m = self.ChessAI.bestMove(game, level, options);
-  self.postMessage({ id, move: m && { from: m.from, to: m.to, promotion: m.promotion || null } });
+  self.postMessage(Object.assign({ id }, self.ChessAI.runTask(game, request)));
 };

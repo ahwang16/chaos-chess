@@ -8,6 +8,11 @@
  *   on the spot.
  *   options.rotate: 'cols' | 'rows' | 'both': the board shifts right after this
  *   move (rotate variant), so judge each move by the position after the shift.
+ * ChessAI.judgeBarter(game, barter, level) -> bool: does the bot, as the side
+ *   NOT to move, accept the barter the side to move offers (monopoly variant)?
+ * ChessAI.findBarter(game, level, declined) -> barter | null: a barter the side
+ *   to move would like to offer (monopoly variant), if any.
+ * ChessAI.runTask(game, request): what the worker runs (see worker.js).
  */
 (function (root) {
   'use strict';
@@ -198,24 +203,26 @@
     }).sort((a, b) => b.score - a.score);
   }
 
-  function bestMove(game, level = 'medium', options = {}) {
+  /**
+   * Iterative-deepening search of the root moves: { move, score } with the
+   * score from the mover's point of view (including noise, if any).
+   */
+  function rootSearch(game, depthMax, timeMs, noiseMax, options = {}) {
     const handOver = !!options.handOver;
     const rotate = options.rotate || null;
-    const cfg = LEVELS[level] || LEVELS.medium;
     const rootMoves = orderMoves(game.moves());
-    if (!rootMoves.length) return null;
-    if (rootMoves.length === 1) return rootMoves[0];
+    if (!rootMoves.length) return { move: null, score: game.inCheck() ? -MATE : 0 };
 
     const rootLen = game.history.length;
-    const search = makeSearcher(game, Date.now() + cfg.timeMs);
+    const search = makeSearcher(game, Date.now() + timeMs);
     // Integer noise keeps the shifted-window arithmetic below exact; with
     // fractional values, (alpha - n) + n can round above alpha and a
     // fail-low move would wrongly look best.
-    const noise = new Map(rootMoves.map((m) => [m, Math.floor(Math.random() * (cfg.noise + 1))]));
+    const noise = new Map(rootMoves.map((m) => [m, Math.floor(Math.random() * (noiseMax + 1))]));
 
-    let best = rootMoves[0];
+    let best = rootMoves[0], bestScore = evaluate(game);
     try {
-      for (let depth = 1; depth <= cfg.depth; depth++) {
+      for (let depth = 1; depth <= depthMax; depth++) {
         let alpha = -Infinity, iterBest = null, iterScore = -Infinity;
         for (const m of rootMoves) {
           const n = noise.get(m);
@@ -242,6 +249,7 @@
           if (s > alpha) alpha = s;
         }
         best = iterBest;
+        bestScore = iterScore;
         // Search the best move first on the next iteration.
         rootMoves.splice(rootMoves.indexOf(best), 1);
         rootMoves.unshift(best);
@@ -251,10 +259,117 @@
       if (e !== TIMEOUT) throw e;
       while (game.history.length > rootLen) game._unmake();
     }
+    return { move: best, score: bestScore };
+  }
+
+  function bestMove(game, level = 'medium', options = {}) {
+    const cfg = LEVELS[level] || LEVELS.medium;
+    const moves = game.moves();
+    if (moves.length <= 1) return moves[0] || null;
+    return rootSearch(game, cfg.depth, cfg.timeMs, cfg.noise, options).move;
+  }
+
+  // ---- Monopoly barters -----------------------------------------------------
+
+  /**
+   * Should the bot accept? It compares the offer with the best regular move
+   * the offerer (the side to move) has: it accepts only if the barter is
+   * worse for the offerer than that move, by its own search (sloppier on
+   * easier levels).
+   */
+  function judgeBarter(game, barter, level = 'medium') {
+    if (game.barterError(barter)) return false;
+    const cfg = LEVELS[level] || LEVELS.medium;
+    const t = cfg.timeMs / 2;
+    const normal = rootSearch(game, cfg.depth, t, 0).score;
+    game._barter(barter);
+    // One ply less: the barter itself was the offerer's ply.
+    const traded = -rootSearch(game, Math.max(1, cfg.depth - 1), t, 0).score;
+    game._unmake();
+    const gain = traded - normal; // for the offerer
+    const jitter = Math.round((Math.random() * 2 - 1) * cfg.noise);
+    return gain + jitter <= -10;
+  }
+
+  /**
+   * A barter worth offering for the side to move, or null. The bot only offers
+   * deals that look fair on material (it gives at least as much as it gets
+   * back) but that its search finds clearly better than its best regular move:
+   * a returning piece that forks, mates, defends... Offers in `declined`
+   * (barterKey strings) are not made again.
+   */
+  function findBarter(game, level = 'medium', declined = []) {
+    const us = game.turn;
+    const pool = [...new Set(game.offBoard(us).map((p) => p.toLowerCase()))];
+    if (!pool.length || game.inCheck()) return null;
+    const cfg = LEVELS[level] || LEVELS.medium;
+    const depth = Math.max(1, Math.min(3, cfg.depth - 1));
+    const deadline = Date.now() + cfg.timeMs / 2;
+    const skip = new Set(declined);
+    // Same as ChessEngine.barterKey.
+    const key = (t) => `${t.piece}@${t.to}:${t.give.slice().sort((x, y) => x - y).join(',')}`;
+
+    const own = [];
+    for (let sq = 0; sq < 64; sq++) {
+      const p = game.board[sq];
+      if (p && (p < 'a') === (us === 'w') && p.toLowerCase() !== 'k') own.push(sq);
+    }
+
+    // Quick look at every offer of one or two pieces (quiescence only).
+    const quick = makeSearcher(game, Infinity);
+    const cands = [];
+    scan:
+    for (let i = 0; i < own.length; i++) {
+      for (let j = i; j < own.length; j++) {
+        if (Date.now() > deadline) break scan;
+        const give = i === j ? [own[i]] : [own[i], own[j]];
+        const value = give.reduce((v, sq) => v + VALUE[game.board[sq].toLowerCase()], 0);
+        for (const piece of pool) {
+          if (value < VALUE[piece]) continue;
+          for (const to of give) {
+            const b = { piece, give, to };
+            if (skip.has(key(b)) || game.barterError(b)) continue;
+            game._barter(b);
+            const s = -quick(0, -Infinity, Infinity, 1);
+            game._unmake();
+            cands.push({ b, s });
+          }
+        }
+      }
+    }
+    if (!cands.length) return null;
+
+    // Check the most promising ones properly against the best regular move.
+    const t = cfg.timeMs / 8;
+    const normal = rootSearch(game, depth, t, 0).score;
+    cands.sort((a, b) => b.s - a.s);
+    let best = null, bestScore = normal + 50;
+    for (const { b, s } of cands.slice(0, 3)) {
+      if (s <= normal) break;
+      game._barter(b);
+      const score = -rootSearch(game, depth, t, 0).score;
+      game._unmake();
+      if (score > bestScore) { best = b; bestScore = score; }
+    }
     return best;
   }
 
-  const api = { bestMove, analyze, evaluate, LEVELS, VALUE };
+  /**
+   * One bot request, as sent to the worker:
+   *   { task: 'move', level, options }             -> { move }
+   *   { task: 'turn', level, options, declined }   -> { move, barter }: the move,
+   *     plus a barter to offer first (monopoly), or null
+   *   { task: 'judge', level, barter }             -> { accept }
+   */
+  function runTask(game, req) {
+    if (req.task === 'judge') return { accept: judgeBarter(game, req.barter, req.level) };
+    const m = bestMove(game, req.level, req.options || {});
+    const move = m && { from: m.from, to: m.to, promotion: m.promotion || null };
+    const barter = req.task === 'turn' ? findBarter(game, req.level, req.declined || []) : null;
+    return { move, barter };
+  }
+
+  const api = { bestMove, judgeBarter, findBarter, runTask, analyze, evaluate, LEVELS, VALUE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessAI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

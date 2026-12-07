@@ -30,6 +30,22 @@
       <div class="status" id="status" aria-live="polite"></div>
       <div class="schedule-info" id="scheduleInfo" hidden></div>
 
+      <div class="barter" id="barter" hidden>
+        <div class="barter-head">
+          <span class="barter-title" id="barterTitle">Trade</span>
+          <button id="barterBtn">Offer a trade…</button>
+        </div>
+        <div class="barter-pool" id="barterPool" role="group" aria-label="Captured piece to bring back"></div>
+        <p class="barter-msg" id="barterMsg"></p>
+        <label class="barter-place" id="barterPlaceLabel" hidden>Comes back on
+          <select id="barterPlace"></select>
+        </label>
+        <div class="buttons" hidden>
+          <button id="barterOk" class="primary">Offer</button>
+          <button id="barterCancel">Cancel</button>
+        </div>
+      </div>
+
       <div class="controls">
         <label class="wide">Variant
           <select id="variantSelect"></select>

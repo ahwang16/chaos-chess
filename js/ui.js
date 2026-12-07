@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite } = window.ChessEngine;
+  const { Chess, START_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
   const AI = window.ChessAI;
   const Schedule = window.ChessSchedule;
 
@@ -17,6 +17,8 @@
   const SHIFT_MS = 700;    // shift animation
   const SWITCH_MS = 600;   // switcheroo animation
   const BOT_PAUSE = 700;   // switcheroo: ms to show the bot's move, and the bot's switched pieces
+  const BARTER_MS = 500;   // monopoly: pieces fading out / in
+  const PIECE_NAMES = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', k: 'king' };
 
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board');
@@ -36,6 +38,15 @@
   const scheduleInfo = $('scheduleInfo');
   const axisLabel = $('axisLabel');
   const axisSelect = $('axisSelect');
+  const barterEl = $('barter');
+  const barterBtn = $('barterBtn');
+  const barterTitle = $('barterTitle');
+  const barterPool = $('barterPool');
+  const barterPlaceLabel = $('barterPlaceLabel');
+  const barterPlace = $('barterPlace');
+  const barterMsg = $('barterMsg');
+  const barterOk = $('barterOk');
+  const barterCancel = $('barterCancel');
 
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
@@ -56,6 +67,13 @@
   let thinking = false;
   let gameToken = 0;       // bumps on new game / undo so stale bot replies are ignored
   let drag = null;
+  // Monopoly barters
+  let barterDraft = null;  // the player's offer being put together: { piece, give: [sq], to }
+  let incoming = null;     // the bot's offer waiting for the player: { barter, move }
+  let offeredAt = -1;      // ply at which the player last made an offer (one per turn)
+  let declined = [];       // barterKeys of bot offers the player turned down
+  let barterNote = null;   // { text, ply }: shown in the status until the next move
+  let considering = null;  // the player's offer the bot is thinking about
 
   // ---- Bot (Web Worker when available, otherwise on the main thread) ------
 
@@ -68,7 +86,7 @@
       if (pending && e.data.id === pending.id) {
         const done = pending.done;
         pending = null;
-        done(e.data.move);
+        done(e.data);
       }
     };
     worker.onerror = (e) => {
@@ -76,13 +94,25 @@
       e.preventDefault();
       worker = null;
       if (pending) {
-        const { done, options: pendingOptions } = pending;
+        const { done, request } = pending;
         pending = null;
-        setTimeout(() => done(AI.bestMove(game, levelSelect.value, pendingOptions)), 0);
+        setTimeout(() => done(AI.runTask(game, request)), 0);
       }
     };
   } catch (_) {
     worker = null;
+  }
+
+  /** Send a request to the bot (see ChessAI.runTask); `done` gets the result. */
+  function requestBot(request, done) {
+    request.level = levelSelect.value;
+    if (worker) {
+      pending = { id: ++requestId, done, request };
+      worker.postMessage({ id: pending.id, snapshot: game.snapshot(), request });
+    } else {
+      // Let the "thinking" status paint before the synchronous search.
+      setTimeout(() => done(AI.runTask(game, request)), 30);
+    }
   }
 
   function requestBotMove(done) {
@@ -93,13 +123,9 @@
       handOver: !!flipSchedule && flipSchedule.isSwapPoint(next),
       rotate: rotSchedule && rotSchedule.isSwapPoint(next) ? rotAxis : null,
     };
-    if (worker) {
-      pending = { id: ++requestId, done, options };
-      worker.postMessage({ id: pending.id, snapshot: game.snapshot(), level: levelSelect.value, options });
-    } else {
-      // Let the "thinking" status paint before the synchronous search.
-      setTimeout(() => done(AI.bestMove(game, levelSelect.value, options)), 30);
-    }
+    // Monopoly: the bot may want to offer a barter before moving.
+    const task = game.variant === 'monopoly' ? 'turn' : 'move';
+    requestBot({ task, options, declined }, done);
   }
 
   // ---- Flip-flop sides ----------------------------------------------------
@@ -137,9 +163,15 @@
     thinking = true;
     render();
     const token = gameToken;
-    requestBotMove((move) => {
+    requestBotMove(({ move, barter }) => {
       if (token !== gameToken) return;
       thinking = false;
+      if (barter) {
+        // Monopoly: ask the player first; the move is played if they decline.
+        incoming = { barter, move };
+        render();
+        return;
+      }
       if (move) game.move(move);
       render();
       advance(); // flip-flop: after a swap the bot may move again
@@ -275,6 +307,204 @@
     return game.isAttacked(k, game.turn) ? k : -1;
   }
 
+  // ---- Monopoly barters ---------------------------------------------------
+
+  /** Captured piece types of `color` with counts, best first: [['q', 1], ['p', 3]]. */
+  function poolOf(color) {
+    const counts = new Map();
+    for (const p of game.offBoard(color)) {
+      const t = p.toLowerCase();
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    return [...'qrbnp'].filter((t) => counts.has(t)).map((t) => [t, counts.get(t)]);
+  }
+
+  const canBarter = () => game.variant === 'monopoly' && canPlayerMove() &&
+    offeredAt !== game.sanHistory.length && poolOf(playerColor).length > 0;
+
+  function startBarter() {
+    if (!canBarter()) return;
+    clearSelection();
+    const pool = poolOf(playerColor);
+    barterDraft = { piece: pool.length === 1 ? pool[0][0] : null, give: [], to: null };
+    render();
+  }
+
+  function cancelBarter() {
+    barterDraft = null;
+    render();
+  }
+
+  function toggleOffer(sq) {
+    const d = barterDraft;
+    const i = d.give.indexOf(sq);
+    if (i >= 0) d.give.splice(i, 1);
+    else d.give.push(sq);
+    fixPlace();
+    render();
+  }
+
+  /** Keep the draft's landing square among the pieces offered, preferring one that works. */
+  function fixPlace() {
+    const d = barterDraft;
+    const works = (to) => d.piece && !game.barterError(Object.assign({}, d, { to }));
+    if (d.give.includes(d.to) && works(d.to)) return;
+    const ok = d.give.find(works);
+    if (ok !== undefined) d.to = ok;
+    else if (!d.give.includes(d.to)) d.to = d.give.length ? d.give[0] : null;
+  }
+
+  function proposeBarter() {
+    const d = barterDraft;
+    if (!d || game.barterError(d)) return;
+    const barter = { piece: d.piece, give: d.give.slice(), to: d.to };
+    const token = gameToken;
+    offeredAt = game.sanHistory.length;
+    barterDraft = null;
+    considering = barter;
+    thinking = true;
+    render();
+    requestBot({ task: 'judge', barter }, ({ accept }) => {
+      if (token !== gameToken) return;
+      thinking = false;
+      considering = null;
+      if (accept) {
+        playBarter(barter, 'The bot accepted your trade!');
+      } else {
+        barterNote = { text: 'The bot declined your trade.', ply: game.sanHistory.length };
+        render();
+      }
+    });
+  }
+
+  /** The bot's offer: accept it, or decline and let the bot play its move. */
+  function answerOffer(accept) {
+    if (!incoming) return;
+    const { barter, move } = incoming;
+    incoming = null;
+    if (accept) {
+      playBarter(barter, 'Trade done.');
+      return;
+    }
+    declined.push(barterKey(barter));
+    if (move) game.move(move);
+    render();
+    advance();
+  }
+
+  /** Play an agreed barter (by the side to move), animate it, then carry on. */
+  function playBarter(barter, note) {
+    const token = gameToken;
+    const still = reducedMotion();
+    const before = game.board.slice();
+    game.barter(barter);
+    barterNote = { text: note, ply: game.sanHistory.length };
+    clearSelection();
+    animating = true;
+    render();
+    if (!still) animateBarter(before, barter);
+    setTimeout(() => {
+      if (token !== gameToken) return;
+      animating = false;
+      render();
+      advance();
+    }, still ? 0 : BARTER_MS);
+  }
+
+  /** The pieces given fade away; the returning piece grows in on its square. */
+  function animateBarter(before, barter) {
+    const opts = { duration: BARTER_MS, easing: 'ease-in-out' };
+    for (const sq of barter.give) {
+      const cell = boardEl.querySelector(`[data-sq="${sq}"]`);
+      const leaving = document.createElement('div');
+      leaving.className = 'leaving';
+      leaving.innerHTML = pieceHTML(before[sq]);
+      cell.appendChild(leaving);
+      leaving.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.4)' }], opts)
+        .onfinish = () => leaving.remove();
+    }
+    const arriving = boardEl.querySelector(`[data-sq="${barter.to}"] .piece`);
+    if (arriving) {
+      arriving.animate([{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'scale(1)' }],
+        Object.assign({}, opts, { easing: 'cubic-bezier(.3,1.5,.6,1)' }));
+    }
+  }
+
+  /** "rook b1 + knight c3 to bring back the queen on b1" */
+  function describeBarter(b) {
+    const given = b.give.map((sq) => `${PIECE_NAMES[game.board[sq].toLowerCase()]} ${sqName(sq)}`).join(' + ');
+    return `${given} to bring back the ${PIECE_NAMES[b.piece]} on ${sqName(b.to)}`;
+  }
+
+  function renderBarter() {
+    const on = game.variant === 'monopoly';
+    barterEl.hidden = !on;
+    if (!on) return;
+    const d = barterDraft;
+    const n = game.sanHistory.length;
+    barterBtn.hidden = !!(d || incoming);
+    barterBtn.disabled = !canBarter();
+    barterPool.hidden = !d;
+    barterPlaceLabel.hidden = !d || d.give.length < 2;
+    barterOk.parentElement.hidden = !(d || incoming);
+
+    if (incoming) {
+      barterTitle.textContent = 'The bot offers a trade';
+      barterMsg.textContent = `The bot gives up its ${describeBarter(incoming.barter)}. ` +
+        'If you decline, it makes a regular move.';
+      barterOk.textContent = 'Accept';
+      barterCancel.textContent = 'Decline';
+      barterOk.disabled = false;
+      return;
+    }
+    if (!d) {
+      barterTitle.textContent = 'Trade';
+      if (considering) barterMsg.textContent = `You offered your ${describeBarter(considering)}.`;
+      else if (!poolOf(playerColor).length) barterMsg.textContent = 'None of your pieces has been captured yet.';
+      else if (offeredAt === n && game.turn === playerColor) barterMsg.textContent = 'One offer per turn: make a move.';
+      else barterMsg.textContent = 'Give up some of your pieces to get a captured one back.';
+      return;
+    }
+
+    barterTitle.textContent = 'Propose a trade';
+    barterPool.innerHTML = '';
+    for (const [t, count] of poolOf(playerColor)) {
+      const btn = document.createElement('button');
+      btn.className = d.piece === t ? 'selected' : '';
+      btn.setAttribute('aria-pressed', String(d.piece === t));
+      btn.setAttribute('aria-label', `Bring back a ${PIECE_NAMES[t]}`);
+      btn.innerHTML = pieceHTML(playerColor === 'w' ? t.toUpperCase() : t) +
+        (count > 1 ? `<span class="count">×${count}</span>` : '');
+      btn.addEventListener('click', () => {
+        d.piece = t;
+        fixPlace();
+        render();
+      });
+      barterPool.appendChild(btn);
+    }
+    barterPlace.innerHTML = '';
+    for (const sq of d.give) {
+      barterPlace.add(new Option(`${sqName(sq)} (now a ${PIECE_NAMES[game.board[sq].toLowerCase()]})`, String(sq), false, sq === d.to));
+    }
+    let err = null;
+    if (!d.piece) err = 'Pick the captured piece to bring back.';
+    else if (!d.give.length) err = 'Now click the pieces on the board you offer for it (not the king).';
+    else err = game.barterError(d);
+    barterMsg.textContent = err || `You give up your ${describeBarter(d)}.`;
+    barterOk.textContent = 'Offer';
+    barterCancel.textContent = 'Cancel';
+    barterOk.disabled = !!err;
+  }
+
+  barterBtn.addEventListener('click', startBarter);
+  barterOk.addEventListener('click', () => (incoming ? answerOffer(true) : proposeBarter()));
+  barterCancel.addEventListener('click', () => (incoming ? answerOffer(false) : cancelBarter()));
+  barterPlace.addEventListener('change', () => {
+    if (!barterDraft) return;
+    barterDraft.to = Number(barterPlace.value);
+    render();
+  });
+
   // ---- Rendering ----------------------------------------------------------
 
   const pieceHTML = (p, extra = '') =>
@@ -287,13 +517,17 @@
     const checkSq = status.check ? game.kingSquare(game.turn) : -1;
     const exposedSq = status.over ? -1 : exposedKing();
     const targets = new Map(selectedMoves.map((m) => [m.to, m]));
+    // Monopoly: the barter being put together, considered or offered.
+    const shown = barterDraft || considering || (incoming && incoming.barter);
+    const offered = new Set(shown ? shown.give : []);
 
     let html = '';
     for (let i = 0; i < 64; i++) {
       const sq = orientation === 'w' ? i : 63 - i;
       const r = sq >> 3, c = sq & 7;
       const cls = ['sq', (r + c) % 2 ? 'dark' : 'light'];
-      if (last && (sq === last.from || sq === last.to)) cls.push('last');
+      if (last && (sq === last.from || sq === last.to || (last.barter && last.barter.give.includes(sq)))) cls.push('last');
+      if (offered.has(sq)) cls.push('offered');
       if (sq === selected) cls.push('selected');
       if (sq === checkSq) cls.push('check');
       if (sq === exposedSq) cls.push('exposed');
@@ -301,6 +535,10 @@
 
       const p = game.board[sq];
       let inner = p ? pieceHTML(p) : '';
+      // The returning piece, previewed on its square (the side to move offers).
+      if (shown && shown.piece && sq === shown.to) {
+        inner += pieceHTML(game.turn === 'w' ? shown.piece.toUpperCase() : shown.piece, 'preview');
+      }
       if (i % 8 === 0) inner += `<span class="coord rank">${8 - r}</span>`;
       if (i >= 56) inner += `<span class="coord file">${'abcdefgh'[c]}</span>`;
       html += `<div class="${cls.join(' ')}" data-sq="${sq}">${inner}</div>`;
@@ -312,6 +550,7 @@
     renderPlayers();
     renderVariantInfo();
     renderScheduleInfo(status);
+    renderBarter();
     undoBtn.disabled = thinking || animating || game.sanHistory.length === 0;
   }
 
@@ -323,6 +562,14 @@
       } else {
         text = `Draw by ${status.reason}.`;
       }
+    } else if (animating && game.variant === 'monopoly') {
+      text = 'Trading pieces…';
+    } else if (considering) {
+      text = 'The bot is considering your trade…';
+    } else if (incoming) {
+      text = 'The bot offers you a trade: accept or decline?';
+    } else if (barterDraft) {
+      text = 'Put together your trade offer.';
     } else if (animating) {
       text = rotSchedule ? 'The board is shifting…'
         : game.turn === playerColor ? 'Your pieces are switching…' : 'The bot\'s pieces are switching…';
@@ -333,6 +580,7 @@
     } else {
       text = 'Bot to move.';
     }
+    if (barterNote && barterNote.ply === game.sanHistory.length && !status.over) text = `${barterNote.text} ${text}`;
     const swap = recentSwap();
     if (swap) text = `Sides switched! You are ${playerColor === 'w' ? 'White' : 'Black'} now. ${text}`;
     const shift = recentShift();
@@ -412,10 +660,7 @@
 
   function renderPlayers() {
     // Pieces each side has captured, and the material balance.
-    const taken = { w: [], b: [] };
-    for (const h of game.history) {
-      if (h.m && h.m.captured) taken[colorOf(h.m.piece)].push(h.m.captured);
-    }
+    const taken = { w: game.offBoard('b'), b: game.offBoard('w') };
     let material = 0;
     for (const p of game.board) {
       if (p) material += (colorOf(p) === 'w' ? 1 : -1) * AI.VALUE[p.toLowerCase()];
@@ -437,7 +682,8 @@
 
   // ---- Input --------------------------------------------------------------
 
-  const canPlayerMove = () => !thinking && !animating && game.turn === playerColor && !game.status().over;
+  const canPlayerMove = () => !thinking && !animating && !barterDraft && !incoming &&
+    game.turn === playerColor && !game.status().over;
 
   function select(sq) {
     selected = sq;
@@ -490,10 +736,18 @@
   };
 
   boardEl.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !canPlayerMove()) return;
+    if (e.button !== 0) return;
     const sqEl = e.target.closest('.sq');
     if (!sqEl) return;
     const sq = Number(sqEl.dataset.sq);
+    // Monopoly: while putting together a trade, clicks pick the pieces to offer.
+    if (barterDraft) {
+      const p = game.board[sq];
+      if (p && colorOf(p) === playerColor && p.toLowerCase() !== 'k') toggleOffer(sq);
+      e.preventDefault();
+      return;
+    }
+    if (!canPlayerMove()) return;
 
     // Clicking a highlighted target square completes the move.
     if (selected !== null) {
@@ -568,6 +822,8 @@
     animating = false;
     pending = null;
     promoEl.hidden = true;
+    resetBarters();
+    declined = [];
     const choice = colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
@@ -581,10 +837,19 @@
     maybeBotMove();
   }
 
+  function resetBarters() {
+    barterDraft = null;
+    incoming = null;
+    considering = null;
+    offeredAt = -1;
+    barterNote = null;
+  }
+
   function undo() {
     if (thinking || animating || !game.sanHistory.length) return;
     gameToken++;
     promoEl.hidden = true;
+    resetBarters();
     game.undo();
     // Take back the bot's moves too, so it's the player's turn again (in
     // flip-flop the bot can have moved twice in a row around a swap).
