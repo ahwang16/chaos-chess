@@ -52,6 +52,45 @@
   const housesMsg = $('housesMsg');
   const coachInfo = $('coachInfo');
 
+  // ---- Side panel: drawer, collapsed rail, background on/off ---------------
+
+  const appEl = $('app');
+  const bgBtn = $('bgBtn');
+  const statusBlock = $('statusBlock');
+  const boardStatus = $('boardStatus');
+  const statusHome = statusBlock.parentNode;
+  const statusNext = statusBlock.nextElementSibling;
+  const narrow = window.matchMedia('(max-width: 720px)');
+  const PANEL_KEY = 'chaosChess.panel';
+  let panel = { collapsed: false, bg: true };
+  try {
+    panel = { ...panel, ...JSON.parse(localStorage.getItem(PANEL_KEY) || '{}') };
+  } catch (_) { /* storage blocked or bad data: use the defaults */ }
+
+  /** Show the panel as saved: the rail only on wide screens. */
+  function applyPanel() {
+    const rail = panel.collapsed && !narrow.matches;
+    appEl.classList.toggle('collapsed', rail);
+    appEl.classList.toggle('no-bg', !panel.bg);
+    bgBtn.setAttribute('aria-pressed', String(panel.bg));
+    // With the drawer shut, the status moves above the board.
+    if (rail && statusBlock.parentNode !== boardStatus) boardStatus.appendChild(statusBlock);
+    if (!rail && statusBlock.parentNode !== statusHome) statusHome.insertBefore(statusBlock, statusNext);
+    boardStatus.hidden = !rail;
+  }
+
+  function setPanel(change) {
+    panel = { ...panel, ...change };
+    try { localStorage.setItem(PANEL_KEY, JSON.stringify(panel)); } catch (_) { /* not saved, still applied */ }
+    applyPanel();
+  }
+
+  $('collapseBtn').addEventListener('click', () => setPanel({ collapsed: true }));
+  $('expandBtn').addEventListener('click', () => setPanel({ collapsed: false }));
+  bgBtn.addEventListener('click', () => setPanel({ bg: !panel.bg }));
+  narrow.addEventListener('change', applyPanel);
+  applyPanel();
+
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
   }
@@ -979,7 +1018,7 @@
     const ghost = document.createElement('div');
     ghost.className = 'ghost';
     ghost.innerHTML = pieceHTML(p);
-    document.body.appendChild(ghost);
+    appEl.appendChild(ghost); // inside .app, so it gets the board's square size
     drag = { sq, ghost, pieceEl, wasSelected, x0: e.clientX, y0: e.clientY, moved: false };
     moveGhost(e);
     e.preventDefault();

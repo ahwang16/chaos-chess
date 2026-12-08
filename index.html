@@ -4,100 +4,136 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chaos Chess</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@1,500&family=DM+Sans:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main class="app">
-    <section class="board-wrap">
-      <div class="player-bar">
-        <span class="name" id="topName">Bot</span>
-        <span class="captured" id="topCaptured"></span>
-      </div>
-      <div class="board-frame">
-        <div class="board" id="board" role="grid" aria-label="Chess board"></div>
-        <div class="promo" id="promo" hidden>
-          <div class="promo-box" id="promoBox" role="dialog" aria-label="Choose promotion piece"></div>
+  <main class="app" id="app">
+    <section class="board-area">
+      <div class="board-status" id="boardStatus" hidden></div>
+      <div class="board-wrap">
+        <div class="player-bar">
+          <span class="name" id="topName">Bot</span>
+          <span class="captured" id="topCaptured"></span>
         </div>
-      </div>
-      <div class="player-bar">
-        <span class="name" id="bottomName">You</span>
-        <span class="captured" id="bottomCaptured"></span>
+        <div class="board-frame">
+          <div class="board" id="board" role="grid" aria-label="Chess board"></div>
+          <div class="promo" id="promo" hidden>
+            <div class="promo-box" id="promoBox" role="dialog" aria-label="Choose promotion piece"></div>
+          </div>
+        </div>
+        <div class="player-bar">
+          <span class="name" id="bottomName">You</span>
+          <span class="captured" id="bottomCaptured"></span>
+        </div>
       </div>
     </section>
 
-    <aside class="panel">
-      <h1>Chaos Chess</h1>
-      <div class="status" id="status" aria-live="polite"></div>
-      <div class="schedule-info" id="scheduleInfo" hidden></div>
-      <div class="coach-info" id="coachInfo" aria-live="polite" hidden></div>
-
-      <div class="barter" id="barter" hidden>
-        <div class="barter-head">
-          <span class="barter-title" id="barterTitle">Trade</span>
-          <button id="barterBtn">Offer a trade…</button>
-        </div>
-        <div class="barter-pool" id="barterPool" role="group" aria-label="Captured piece to bring back"></div>
-        <p class="barter-msg" id="barterMsg"></p>
-        <label class="barter-place" id="barterPlaceLabel" hidden>Comes back on
-          <select id="barterPlace"></select>
-        </label>
-        <div class="buttons" hidden>
-          <button id="barterOk" class="primary">Offer</button>
-          <button id="barterCancel">Cancel</button>
-        </div>
+    <aside class="panel" id="panel">
+      <div class="rail-top">
+        <svg class="sparkle" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"/></svg>
+        <button class="ghost-btn" id="expandBtn" aria-label="Expand panel" title="Expand panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>
+        </button>
       </div>
 
-      <div class="houses" id="houses" hidden>
-        <div class="buttons">
-          <button id="buildBtn" aria-pressed="false">Build a house</button>
-          <button id="destroyBtn" aria-pressed="false">Destroy a house</button>
-        </div>
-        <p class="houses-msg" id="housesMsg"></p>
-      </div>
+      <div class="panel-full">
+        <header class="panel-head">
+          <h1>
+            <svg class="sparkle" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"/></svg>
+            Chaos Chess
+          </h1>
+          <button class="ghost-btn" id="collapseBtn" aria-label="Collapse panel" title="Collapse panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg>
+          </button>
+        </header>
 
-      <div class="controls">
-        <label class="wide">Variant
-          <select id="variantSelect"></select>
-        </label>
-        <label class="wide toggle" id="arrestLabel" hidden>
-          <input type="checkbox" id="arrestToggle"> House arrest
-        </label>
-        <div class="schedule-settings wide" id="scheduleSettings" hidden>
-          <label><span id="scheduleModeText">Switch sides</span>
-            <select id="scheduleMode">
-              <option value="fixed">Every N moves</option>
-              <option value="random">Randomly (1–5)</option>
+        <div class="status-block" id="statusBlock">
+          <div class="status" id="status" aria-live="polite"></div>
+          <div class="schedule-info" id="scheduleInfo" hidden></div>
+          <div class="coach-info" id="coachInfo" aria-live="polite" hidden></div>
+        </div>
+
+        <div class="barter" id="barter" hidden>
+          <div class="barter-head">
+            <span class="barter-title" id="barterTitle">Trade</span>
+            <button id="barterBtn">Offer a trade…</button>
+          </div>
+          <div class="barter-pool" id="barterPool" role="group" aria-label="Captured piece to bring back"></div>
+          <p class="barter-msg" id="barterMsg"></p>
+          <label class="barter-place" id="barterPlaceLabel" hidden>Comes back on
+            <select id="barterPlace"></select>
+          </label>
+          <div class="buttons" hidden>
+            <button id="barterOk" class="primary">Offer</button>
+            <button id="barterCancel">Cancel</button>
+          </div>
+        </div>
+
+        <div class="houses" id="houses" hidden>
+          <div class="buttons">
+            <button id="buildBtn" aria-pressed="false">Build a house</button>
+            <button id="destroyBtn" aria-pressed="false">Destroy a house</button>
+          </div>
+          <p class="houses-msg" id="housesMsg"></p>
+        </div>
+
+        <div class="controls">
+          <label class="wide">variant
+            <select id="variantSelect"></select>
+          </label>
+          <label class="wide toggle" id="arrestLabel" hidden>
+            <input type="checkbox" id="arrestToggle"> House arrest
+          </label>
+          <div class="schedule-settings wide" id="scheduleSettings" hidden>
+            <label><span id="scheduleModeText">Switch sides</span>
+              <select id="scheduleMode">
+                <option value="fixed">Every N moves</option>
+                <option value="random">Randomly (1–5)</option>
+              </select>
+            </label>
+            <label id="scheduleEveryLabel">moves (N)
+              <input type="number" id="scheduleEvery" min="1" max="99" value="3">
+            </label>
+          </div>
+          <label>play as
+            <select id="colorSelect">
+              <option value="w">White</option>
+              <option value="b">Black</option>
+              <option value="random">Random</option>
             </select>
           </label>
-          <label id="scheduleEveryLabel">Moves (N)
-            <input type="number" id="scheduleEvery" min="1" max="99" value="3">
+          <label>bot
+            <select id="levelSelect">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
           </label>
         </div>
-        <label>Play as
-          <select id="colorSelect">
-            <option value="w">White</option>
-            <option value="b">Black</option>
-            <option value="random">Random</option>
-          </select>
-        </label>
-        <label>Bot level
-          <select id="levelSelect">
-            <option value="easy">Easy</option>
-            <option value="medium" selected>Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </label>
+
+        <p class="variant-info" id="variantInfo"></p>
+
+        <ol class="moves" id="moves"></ol>
       </div>
 
-      <p class="variant-info" id="variantInfo"></p>
-
-      <div class="buttons">
-        <button id="newBtn" class="primary">New game</button>
-        <button id="undoBtn">Undo</button>
-        <button id="flipBtn">Flip board</button>
+      <div class="panel-actions">
+        <button id="newBtn" class="primary" aria-label="New game" title="New game">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="undoBtn" aria-label="Undo" title="Undo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+        </button>
+        <button id="flipBtn" aria-label="Flip board" title="Flip board">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
+        </button>
+        <button id="bgBtn" class="bg-btn" aria-label="Panel background" title="Panel background" aria-pressed="true">
+          <svg class="dot-on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
+          <svg class="dot-off" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>
+        </button>
       </div>
-
-      <ol class="moves" id="moves"></ol>
     </aside>
   </main>
 
