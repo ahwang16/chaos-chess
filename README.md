@@ -118,6 +118,11 @@ Either:
   wins (White's king to the 8th rank, Black's to the 1st). Checkmate still wins too. Since White moves first,
   when White's king gets across Black gets one last move: if Black's king also gets across with it, the game
   is a draw. There's no draw for insufficient material, since two bare kings can still race.
+- **Scatter start**: every piece starts on its usual square, but its color is random. Each side gets one king
+  (on e1 or e8, either way equally likely) and 15 of the other 30 pieces. Pawns still move toward the far side
+  for their color, so a White pawn that starts on the 7th rank is one capture away from promoting. Starts with a
+  king in check are rerolled. Castling works if a king and a rook of its color start on their usual squares,
+  along whichever back rank that king is on. Every new game gets a new start.
 - **Drill sergeant**: regular chess, but before every move a drill sergeant orders the side to move to move a
   particular type of piece (pawn, knight, bishop, rook, queen or king), picked at random among the types that
   have a legal move, each equally likely. You have to obey: only pieces of that type can move, and they glow on
@@ -162,6 +167,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/behind.js (behind enemy lines variant)
                  node tests/smuggle.js (smuggle variant)
                  node tests/drill.js (drill sergeant variant)
+                 node tests/scatter.js (scatter start variant)
                  node tests/training.js (training variant coach)
 ```
 

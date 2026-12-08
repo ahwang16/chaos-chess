@@ -80,6 +80,14 @@
  *             order). Only types with a legal move are picked, so checkmate and
  *             stalemate are as usual. The orders are kept in the game (and its
  *             snapshot); the bot's search can't predict later ones.
+ *   scatter   regular chess from the usual starting squares, but every
+ *             piece's color is random (see scatterFen()): each side gets one
+ *             king (on e1 or e8) and 15 of the other 30 pieces. Pawns move by
+ *             color as usual, so a pawn can start one step from promoting.
+ *             Positions with a king in check are rerolled. Castling works if a
+ *             king and a rook of its color start on their usual squares (the
+ *             rank depends on where the king is). The position is the game's
+ *             starting FEN, so snapshots and undo keep it.
  *   training  regular chess with a tutor: on the player's turn the UI asks
  *             the bot's coach (ChessAI.hint) which type of piece the best move
  *             uses. The rules are exactly standard chess.
@@ -203,6 +211,13 @@
         'to the 8th rank, Black\'s to the 1st). Checkmate still wins too. White moves first, so when White\'s king ' +
         'gets across, Black gets one last move: if Black\'s king also gets across with it, the game is a draw.',
     },
+    scatter: {
+      name: 'Scatter start',
+      description: 'Every piece starts on its usual square, but its color is random: each side gets one king and ' +
+        '15 other pieces, wherever they happen to be. Pawns still move toward the far side for their color, so some ' +
+        'start one step (or one capture) from promoting. Castling works if your king and rook start on their usual ' +
+        'squares.',
+    },
     drill: {
       name: 'Drill sergeant',
       description: 'Regular chess, but before every move a drill sergeant tells the player whose turn it is which type ' +
@@ -238,6 +253,56 @@
   const BEHIND_RIGHTS_MASK = new Array(64).fill(15);
   for (const [sq, m] of [[7, 1], [0, 2], [4, 3], [63, 4], [56, 8], [60, 12]]) BEHIND_RIGHTS_MASK[sq] = ~m & 15;
 
+  /**
+   * Scatter: a random starting position. Pieces stand on their usual squares;
+   * one king (e1 or e8) is White's and the other Black's, and the other 30
+   * pieces are split 15/15 at random, rerolled until neither king is in check.
+   */
+  function scatterFen(rng = Math.random) {
+    const squares = [];
+    for (let i = 0; i < 64; i++) if (START_BOARD[i] !== '.') squares.push(i);
+    // Pick the kings once: rerolling them too would favor the swapped kings,
+    // which pawns can never check from the start.
+    const whiteKingLow = rng() < 0.5; // White's king on e1?
+    for (;;) {
+      const board = new Array(64).fill(null);
+      board[60] = whiteKingLow ? 'K' : 'k';
+      board[4] = whiteKingLow ? 'k' : 'K';
+      // Shuffle the other pieces' squares; the first 15 go to White.
+      const rest = squares.filter((sq) => sq !== 4 && sq !== 60);
+      for (let i = rest.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
+      }
+      rest.forEach((sq, i) => {
+        const t = START_BOARD[sq].toLowerCase();
+        board[sq] = i < 15 ? t.toUpperCase() : t;
+      });
+      // Castling: a king and a rook of its color on their usual squares.
+      const wk = whiteKingLow ? 60 : 4, bk = whiteKingLow ? 4 : 60;
+      let rights = '';
+      if (board[wk + 3] === 'R') rights += 'K';
+      if (board[wk - 4] === 'R') rights += 'Q';
+      if (board[bk + 3] === 'r') rights += 'k';
+      if (board[bk - 4] === 'r') rights += 'q';
+      let placement = '';
+      for (let r = 0; r < 8; r++) {
+        let empty = 0;
+        for (let c = 0; c < 8; c++) {
+          const p = board[r * 8 + c];
+          if (!p) { empty++; continue; }
+          if (empty) { placement += empty; empty = 0; }
+          placement += p;
+        }
+        if (empty) placement += empty;
+        if (r < 7) placement += '/';
+      }
+      const fen = `${placement} w ${rights || '-'} - 0 1`;
+      const g = new Chess(fen);
+      if (!g.isAttacked(g.kingSquare('w'), 'b') && !g.isAttacked(g.kingSquare('b'), 'w')) return fen;
+    }
+  }
+
   const isWhite = (p) => p >= 'A' && p <= 'Z';
   const colorOf = (p) => (isWhite(p) ? 'w' : 'b');
   const opposite = (c) => (c === 'w' ? 'b' : 'w');
@@ -255,7 +320,6 @@
     constructor(fen, options = {}) {
       this.variant = VARIANTS[options.variant] ? options.variant : 'standard';
       // A variant with its own starting position (frontier, behind) uses it by default.
-      if (fen == null) fen = VARIANTS[this.variant].fen || START_FEN;
       this.wrap = this.variant === 'wrap';
       this.kirby = this.variant === 'kirby';
       this.demotion = this.variant === 'demotion';
@@ -267,8 +331,10 @@
       this.behind = this.variant === 'behind';
       this.smuggle = this.variant === 'smuggle';
       this.drill = this.variant === 'drill';
-      // Drill: where the sergeant's random orders come from.
+      this.scatter = this.variant === 'scatter';
+      // Drill: where the sergeant's random orders come from (scatter: its colors).
       this.rng = options.rng || Math.random;
+      if (fen == null) fen = this.scatter ? scatterFen(this.rng) : VARIANTS[this.variant].fen || START_FEN;
       this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : this.behind ? BEHIND_RIGHTS_MASK : RIGHTS_MASK;
       // Where each king starts, and so castles from.
       this.kingHome = this.frontier ? { w: 52, b: 12 } : this.behind ? { w: 4, b: 60 } : { w: 60, b: 4 };
@@ -322,6 +388,12 @@
       this.ep = ep && ep !== '-' ? sqIndex(ep) : -1;
       this.half = parseInt(half, 10) || 0;
       this.full = parseInt(full, 10) || 1;
+      if (this.scatter) {
+        // Scatter: White's king may start on e8, and then castles along the 8th rank (as in behind).
+        const high = this.board[4] === 'K';
+        this.kingHome = high ? { w: 4, b: 60 } : { w: 60, b: 4 };
+        this.rightsMask = high ? BEHIND_RIGHTS_MASK : RIGHTS_MASK;
+      }
       // unmoved[sq]: the piece on sq has not moved yet. FEN cannot record this,
       // so assume a piece on its starting square never left it. Empty squares
       // are always false.
@@ -1256,7 +1328,7 @@
   /** Identifies a barter regardless of the order the pieces were offered in. */
   const barterKey = (t) => `${t.piece.toLowerCase()}@${t.to}:${t.give.slice().sort((a, b) => a - b).join(',')}`;
 
-  const api = { Chess, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  const api = { Chess, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
