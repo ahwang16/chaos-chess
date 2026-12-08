@@ -605,6 +605,8 @@
     // Monopoly: the barter being put together, considered or offered.
     const shown = barterDraft || considering || (incoming && incoming.barter);
     const offered = new Set(shown ? shown.give : []);
+    // Drill: the player's pieces that obey the order (and so can move).
+    const ordered = new Set(game.drill && canPlayerMove() && !status.over ? game.moves().map((m) => m.from) : []);
 
     let html = '';
     for (let i = 0; i < 64; i++) {
@@ -625,7 +627,7 @@
       // Vatican't: bishops, which can't capture, get a peace sign.
       const bishop = p === 'b' || p === 'B';
       const mark = game.demoted[sq] ? 'demoted' : bishop && game.vatican ? 'pope' : bishop && game.vaticant ? 'pacifist' : '';
-      let inner = p ? pieceHTML(p, mark) : '';
+      let inner = p ? pieceHTML(p, ordered.has(sq) ? `${mark} ordered` : mark) : '';
       // Catan: the house goes under the piece, jail bars over it.
       if (game.catan && game.houses[sq]) {
         const h = houseHTML(game.houses[sq], game.isJailed(sq));
@@ -709,6 +711,17 @@
   }
 
   function renderScheduleInfo(status) {
+    // Drill: the sergeant's order for this move.
+    if (game.drill) {
+      const order = game.order;
+      scheduleInfo.hidden = status.over || !order;
+      if (scheduleInfo.hidden) return;
+      const a = /^[aeiou]/.test(PIECE_NAMES[order]) ? 'an' : 'a';
+      scheduleInfo.textContent = game.turn === playerColor
+        ? `🎖 Sergeant: "Move ${a} ${PIECE_NAMES[order].toUpperCase()}, private!"`
+        : `🎖 Sergeant to the bot: "Move ${a} ${PIECE_NAMES[order]}!"`;
+      return;
+    }
     const sched = flipSchedule || rotSchedule;
     scheduleInfo.hidden = !sched || status.over;
     if (scheduleInfo.hidden) return;

@@ -75,6 +75,11 @@
  *             Since White moves first, when White's king gets there Black has
  *             one last move: if Black's king reaches the 1st rank with it, the
  *             game is a draw. Checkmate still wins too.
+ *   drill     regular chess, but before each move a drill sergeant picks, at
+ *             random, the type of piece the side to move has to move (see
+ *             order). Only types with a legal move are picked, so checkmate and
+ *             stalemate are as usual. The orders are kept in the game (and its
+ *             snapshot); the bot's search can't predict later ones.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -190,6 +195,12 @@
         'to the 8th rank, Black\'s to the 1st). Checkmate still wins too. White moves first, so when White\'s king ' +
         'gets across, Black gets one last move: if Black\'s king also gets across with it, the game is a draw.',
     },
+    drill: {
+      name: 'Drill sergeant',
+      description: 'Regular chess, but before every move a drill sergeant tells the player whose turn it is which type ' +
+        'of piece to move, picked at random from the types that have a legal move. Orders are orders: you have to ' +
+        'move that type. If you are in check, the order is always one that can get you out of it.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -247,6 +258,9 @@
       this.frontier = this.variant === 'frontier';
       this.behind = this.variant === 'behind';
       this.smuggle = this.variant === 'smuggle';
+      this.drill = this.variant === 'drill';
+      // Drill: where the sergeant's random orders come from.
+      this.rng = options.rng || Math.random;
       this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : this.behind ? BEHIND_RIGHTS_MASK : RIGHTS_MASK;
       // Where each king starts, and so castles from.
       this.kingHome = this.frontier ? { w: 52, b: 12 } : this.behind ? { w: 4, b: 60 } : { w: 60, b: 4 };
@@ -256,6 +270,8 @@
     /** Rebuild a game from snapshot() output (used to hand a game to the worker). */
     static fromSnapshot(snap) {
       const g = new Chess(snap.fen, { variant: snap.variant, houseArrest: snap.houseArrest });
+      // Drill: the orders already given (replaying the moves keeps them).
+      if (snap.orders) g.orders = snap.orders.slice();
       for (const m of snap.moves) {
         if (m.rotate) { g.rotate(m.rotate); continue; }
         if (m.switch) { g.switchTo(m.switch.split('').map((p) => (p === '.' ? null : p))); continue; }
@@ -269,6 +285,7 @@
       return {
         variant: this.variant,
         houseArrest: this.houseArrest,
+        orders: this.drill ? this.orders.slice() : undefined,
         fen: this.startFen,
         moves: this.history.map(({ m, rotate, switched, barter }) => {
           if (rotate) return { rotate };
@@ -311,6 +328,28 @@
       this.history = [];    // undo records (public moves, plus temporary search moves)
       this.sanHistory = []; // SAN of public moves only
       this.keys = [this.positionKey()]; // for threefold repetition
+      // Drill: orders[ply] is the piece type ('p', 'n', ... 'k') the side to
+      // move must move at that ply (the ply being sanHistory.length).
+      this.orders = [];
+      if (this.drill) this._giveOrder();
+    }
+
+    /** Drill: the piece type the side to move must move now (null if it has no move). */
+    get order() {
+      return this.drill ? this.orders[this.sanHistory.length] || null : null;
+    }
+
+    /**
+     * Drill: pick the order for the current ply, at random among the piece
+     * types with a legal move, unless one that can still be obeyed was given
+     * before (after an undo, or when replaying a snapshot).
+     */
+    _giveOrder() {
+      const ply = this.sanHistory.length;
+      const types = [...new Set(this._legalMoves(false).map((m) => m.piece.toLowerCase()))];
+      if (!types.includes(this.orders[ply])) {
+        this.orders[ply] = types.length ? types[Math.floor(this.rng() * types.length)] : null;
+      }
     }
 
     fen() {
@@ -722,6 +761,17 @@
 
     /** Legal moves for the side to move. `capturesOnly` also includes promotions. */
     moves(capturesOnly = false) {
+      const legal = this._legalMoves(capturesOnly);
+      // Drill: in the game itself (not deeper in a search, where later orders
+      // are unknown) only the ordered piece type may move.
+      if (this.drill && this.history.length === this.sanHistory.length) {
+        const order = this.order;
+        if (order) return legal.filter((m) => m.piece.toLowerCase() === order);
+      }
+      return legal;
+    }
+
+    _legalMoves(capturesOnly) {
       const us = this.turn, them = opposite(us);
       const legal = [];
       for (const m of this._pseudoMoves(capturesOnly)) {
@@ -922,6 +972,7 @@
       if (this.inCheck()) san += this.moves().length ? '+' : '#';
       this.sanHistory.push(san);
       this.keys.push(this.positionKey());
+      if (this.drill) this._giveOrder();
       return Object.assign({}, m, { san });
     }
 
@@ -1063,6 +1114,8 @@
       }
       this.sanHistory.pop();
       this.keys.pop();
+      // Drill: forget orders past this ply, but keep this one (no re-rolling by undoing).
+      this.orders.length = Math.min(this.orders.length, this.sanHistory.length + 1);
       return this._unmake();
     }
 

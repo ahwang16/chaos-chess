@@ -113,6 +113,12 @@ Either:
   wins (White's king to the 8th rank, Black's to the 1st). Checkmate still wins too. Since White moves first,
   when White's king gets across Black gets one last move: if Black's king also gets across with it, the game
   is a draw. There's no draw for insufficient material, since two bare kings can still race.
+- **Drill sergeant**: regular chess, but before every move a drill sergeant orders the side to move to move a
+  particular type of piece (pawn, knight, bishop, rook, queen or king), picked at random among the types that
+  have a legal move, each equally likely. You have to obey: only pieces of that type can move, and they glow on
+  the board. In check, the order is always a type that can get you out of it, so checkmate and stalemate work as
+  usual. Undo keeps the order you had, so you can't take back a move to get a different one. The bot obeys its
+  orders too, but can't predict later ones in its search.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -150,6 +156,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/frontier.js (frontier variant)
                  node tests/behind.js (behind enemy lines variant)
                  node tests/smuggle.js (smuggle variant)
+                 node tests/drill.js (drill sergeant variant)
 ```
 
 ## Putting it on your GitHub Pages site
