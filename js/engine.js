@@ -137,8 +137,7 @@
     rotate: {
       name: 'Rotating',
       description: 'Every few moves the board shifts, carrying the pieces along: the h-file wraps around to become ' +
-        'the a-file, and/or the 8th rank wraps around to become the 1st. A pawn shifted onto its last rank ' +
-        'becomes a queen. Shifts happen after Black\'s move and cancel castling rights. If a shift leaves ' +
+        'the a-file. Shifts happen after Black\'s move and cancel castling rights. If a shift leaves ' +
         'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
         'then the checked player must get out of check.',
     },

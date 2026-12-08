@@ -12,7 +12,6 @@
   // rendering as an emoji on some platforms.
   const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
   const LEVEL_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
-  const AXIS_NAMES = { cols: 'columns (h → a)', rows: 'rows (8 → 1)', both: 'rows and columns' };
   const SHIFT_PAUSE = 250; // ms to show the move before the board shifts
   const SHIFT_MS = 700;    // shift animation
   const SWITCH_MS = 600;   // switcheroo animation
@@ -36,8 +35,6 @@
   const scheduleEvery = $('scheduleEvery');
   const scheduleEveryLabel = $('scheduleEveryLabel');
   const scheduleInfo = $('scheduleInfo');
-  const axisLabel = $('axisLabel');
-  const axisSelect = $('axisSelect');
   const barterEl = $('barter');
   const barterBtn = $('barterBtn');
   const barterTitle = $('barterTitle');
@@ -67,8 +64,8 @@
   let flipped = false;     // board turned around by the Flip button
   let orientation = 'w';
   let flipSchedule = null; // flip-flop variant: when the sides swap
-  let rotSchedule = null;  // rotating variant: when the board shifts...
-  let rotAxis = 'cols';    // ...and which way (ROTATIONS key)
+  let rotSchedule = null;  // rotating variant: when the board shifts
+  const rotAxis = 'cols';  // ...and which way (ROTATIONS key): always columns
   let animating = false;   // a board shift or piece switch is being shown
   let selected = null;     // selected square index
   let selectedMoves = [];  // legal moves from the selected square
@@ -823,20 +820,18 @@
     scheduleSettings.hidden = v !== 'flipflop' && v !== 'rotate';
     scheduleEveryLabel.hidden = scheduleMode.value === 'random';
     scheduleModeText.textContent = v === 'rotate' ? 'When' : 'Switch sides';
-    axisLabel.hidden = v !== 'rotate';
 
     arrestLabel.hidden = v !== 'catan';
 
     let text = VARIANTS[game.variant].description;
     if (game.houseArrest) text += ` ${VARIANTS.catan.arrest}`;
     if (flipSchedule) text += ` Switching ${scheduleLabel(flipSchedule)}.`;
-    if (rotSchedule) text += ` Shifting ${AXIS_NAMES[rotAxis]} ${scheduleLabel(rotSchedule)}.`;
+    if (rotSchedule) text += ` Shifting columns (h → a) ${scheduleLabel(rotSchedule)}.`;
     const sched = flipSchedule || rotSchedule;
     const pick = scheduleChoice();
     if (v !== game.variant) {
       text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[v].name} starts with the next new game.`;
-    } else if (sched && (pick.mode !== sched.mode || (pick.mode === 'fixed' && pick.every !== sched.every) ||
-        (rotSchedule && axisSelect.value !== rotAxis))) {
+    } else if (sched && (pick.mode !== sched.mode || (pick.mode === 'fixed' && pick.every !== sched.every))) {
       text += ' The new settings start with the next new game.';
     } else if (game.catan && arrestToggle.checked !== game.houseArrest) {
       text += ` House arrest ${arrestToggle.checked ? 'starts' : 'ends'} with the next new game.`;
@@ -1044,7 +1039,6 @@
     const pick = scheduleChoice();
     flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
     rotSchedule = game.variant === 'rotate' ? Schedule.createSchedule(pick.mode, pick.every) : null;
-    rotAxis = axisSelect.value;
     clearSelection();
     render();
     maybeBotMove();
@@ -1086,7 +1080,6 @@
   };
   variantSelect.addEventListener('change', settingChanged);
   scheduleMode.addEventListener('change', settingChanged);
-  axisSelect.addEventListener('change', settingChanged);
   arrestToggle.addEventListener('change', settingChanged);
   scheduleEvery.addEventListener('change', () => {
     scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
