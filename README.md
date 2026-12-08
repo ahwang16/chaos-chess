@@ -109,6 +109,10 @@ Either:
   that row it can be captured as usual (en passant too). Castling works as usual, along the rank where the king and rooks start:
   White's O-O takes the king to g8 and the rook to f8, Black's O-O-O the king to c1 and the rook to d1. The
   bot knows its king is safest back with its own pieces.
+- **Smuggle** (name TBD): regular chess, plus a race: the first king to make it to the far side of the board
+  wins (White's king to the 8th rank, Black's to the 1st). Checkmate still wins too. Since White moves first,
+  when White's king gets across Black gets one last move: if Black's king also gets across with it, the game
+  is a draw. There's no draw for insufficient material, since two bare kings can still race.
 
 Pick the variant in the side panel. It takes effect right away if no move has been played yet,
 otherwise with the next new game.
@@ -145,6 +149,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/vaticant.js (vatican't variant)
                  node tests/frontier.js (frontier variant)
                  node tests/behind.js (behind enemy lines variant)
+                 node tests/smuggle.js (smuggle variant)
 ```
 
 ## Putting it on your GitHub Pages site

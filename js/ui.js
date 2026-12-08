@@ -656,6 +656,8 @@
     if (status.over) {
       if (status.reason === 'checkmate') {
         text = status.winner === playerColor ? 'Checkmate. You win!' : 'Checkmate. The bot wins.';
+      } else if (status.reason === 'smuggled') {
+        text = status.winner === playerColor ? 'Your king made it across. You win!' : 'The bot\'s king made it across. The bot wins.';
       } else {
         text = `Draw by ${status.reason}.`;
       }
@@ -678,6 +680,10 @@
       text = status.check ? 'Check! Your move.' : 'Your move.';
     } else {
       text = 'Bot to move.';
+    }
+    if (game.smuggle && !status.over && game.lastChance()) {
+      text = (playerColor === 'b' ? 'White\'s king made it across! Last move: get your king to the 1st rank to draw. '
+        : 'Your king made it across! The bot gets one last move to tie. ') + text;
     }
     if (barterNote && barterNote.ply === game.sanHistory.length && !status.over) text = `${barterNote.text} ${text}`;
     const swap = recentSwap();

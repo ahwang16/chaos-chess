@@ -103,6 +103,10 @@
     -50, -30, -30, -30, -30, -30, -30, -50,
   ];
 
+  // Smuggle: bonus for a king by how far it has got towards the far rank
+  // (index: ranks advanced from its own back rank; getting across ends the game).
+  const SMUGGLE_PROGRESS = [0, 15, 40, 80, 140, 230, 360, 0];
+
   /** Static evaluation in centipawns from the side-to-move's perspective. */
   function evaluate(game) {
     const b = game.board;
@@ -127,6 +131,8 @@
       // so in the middlegame it reads the king table upside down.
       const kIdx = game.behind && kingTable === KING_MID ? idx ^ 56 : idx;
       let v = VALUE[t] + (t === 'k' ? kingTable[kIdx] : PST[t][idx]);
+      // Smuggle: the king wants to go forward, not hide behind its pawns.
+      if (t === 'k' && game.smuggle) v = VALUE.k + (KING_END[idx] >> 1) + SMUGGLE_PROGRESS[7 - (idx >> 3)];
       // Vatican: a pope (bishop) that jumps over its own pieces is worth more.
       if (t === 'b' && game.vatican) v += POPE_BONUS;
       // Vatican't: a bishop that can't capture only gets in the way.
@@ -165,8 +171,21 @@
       if ((++nodes & 1023) === 0 && Date.now() > deadline) throw TIMEOUT;
     }
 
-    function quiesce(alpha, beta, qdepth) {
+    // Smuggle: the score if a king has got across (or Black's last move can
+    // only hope for a draw, which it gets if its king can cross), else null.
+    function smuggleScore(ply) {
+      if (game.lastChance()) return 0;
+      const r = game.smuggleResult();
+      if (!r) return null;
+      return r === 'draw' ? 0 : r === game.turn ? MATE - ply : -MATE + ply;
+    }
+
+    function quiesce(alpha, beta, qdepth, ply) {
       checkTime();
+      if (game.smuggle) {
+        const s = smuggleScore(ply);
+        if (s !== null) return s;
+      }
       const stand = evaluate(game);
       if (stand >= beta) return stand;
       if (stand > alpha) alpha = stand;
@@ -174,7 +193,7 @@
       const caps = orderMoves(game.moves(true));
       for (const m of caps) {
         game._make(m);
-        const s = -quiesce(-beta, -alpha, qdepth + 1);
+        const s = -quiesce(-beta, -alpha, qdepth + 1, ply + 1);
         game._unmake();
         if (s >= beta) return s;
         if (s > alpha) alpha = s;
@@ -184,10 +203,14 @@
 
     function search(depth, alpha, beta, ply) {
       checkTime();
+      if (game.smuggle) {
+        const s = smuggleScore(ply);
+        if (s !== null) return s;
+      }
       if (game.half >= 100) return 0;
       if (depth <= 0) {
         // Don't drop into quiescence while in check: look at all evasions.
-        if (!game.inCheck()) return quiesce(alpha, beta, 0);
+        if (!game.inCheck()) return quiesce(alpha, beta, 0, ply);
         depth = 1;
       }
       const moves = game.moves();

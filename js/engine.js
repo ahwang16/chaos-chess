@@ -70,6 +70,11 @@
  *             the other side's pawns. Castling works as usual, along the rank
  *             where the king and rooks start (White on the 8th, Black on the 1st).
  *             A pawn on its starting rank (2nd/7th) can't be captured.
+ *   smuggle   regular chess, plus a race: the first king to reach the far rank
+ *             (White's the 8th, Black's the 1st) wins (see smuggleResult()).
+ *             Since White moves first, when White's king gets there Black has
+ *             one last move: if Black's king reaches the 1st rank with it, the
+ *             game is a draw. Checkmate still wins too.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -179,6 +184,12 @@
         'and move as usual, but a pawn still on its starting row can\'t be captured. Castling works as usual, ' +
         'along the rank where the king and rooks start.',
     },
+    smuggle: {
+      name: 'Smuggle',
+      description: 'Regular chess, but the first king to make it to the far side of the board wins (White\'s king ' +
+        'to the 8th rank, Black\'s to the 1st). Checkmate still wins too. White moves first, so when White\'s king ' +
+        'gets across, Black gets one last move: if Black\'s king also gets across with it, the game is a draw.',
+    },
   };
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
@@ -235,6 +246,7 @@
       this.vaticant = this.variant === 'vaticant';
       this.frontier = this.variant === 'frontier';
       this.behind = this.variant === 'behind';
+      this.smuggle = this.variant === 'smuggle';
       this.rightsMask = this.frontier ? FRONTIER_RIGHTS_MASK : this.behind ? BEHIND_RIGHTS_MASK : RIGHTS_MASK;
       // Where each king starts, and so castles from.
       this.kingHome = this.frontier ? { w: 52, b: 12 } : this.behind ? { w: 4, b: 60 } : { w: 60, b: 4 };
@@ -1124,16 +1136,45 @@
       return false;
     }
 
+    /**
+     * Smuggle: 'w' or 'b' if that side's king got across and won, 'draw' if
+     * both did, otherwise null (also during Black's last move, while Black's
+     * king can still get across: see lastChance()).
+     */
+    smuggleResult() {
+      const w = this.kingSquare('w') < 8, b = this.kingSquare('b') >= 56;
+      if (b) return w ? 'draw' : 'b';
+      if (!w) return null;
+      if (this.turn === 'w' || !this.lastChance()) return 'w';
+      return null;
+    }
+
+    /**
+     * Smuggle: White's king is across, it is Black's last move, and Black's
+     * king can still get across with it (for a draw).
+     */
+    lastChance() {
+      if (this.turn !== 'b' || this.kingSquare('w') >= 8 || this.kingSquare('b') >= 56) return false;
+      return this.kingSquare('b') >= 48 && this.moves().some((m) => m.piece === 'k' && m.to >= 56);
+    }
+
     /** { over, winner ('w' | 'b' | null), reason, check } */
     status() {
       const check = this.inCheck();
+      if (this.smuggle) {
+        // A king that got across wins, even if the last move also mated.
+        const r = this.smuggleResult();
+        if (r === 'draw') return { over: true, winner: null, reason: 'both kings getting across', check };
+        if (r) return { over: true, winner: r, reason: 'smuggled', check };
+      }
       if (!this.moves().length) {
         return check
           ? { over: true, winner: opposite(this.turn), reason: 'checkmate', check }
           : { over: true, winner: null, reason: 'stalemate', check };
       }
       if (this.half >= 100) return { over: true, winner: null, reason: 'the 50-move rule', check };
-      if (this.insufficientMaterial()) return { over: true, winner: null, reason: 'insufficient material', check };
+      // Smuggle: bare kings can still race, so there is no such thing as too little material.
+      if (!this.smuggle && this.insufficientMaterial()) return { over: true, winner: null, reason: 'insufficient material', check };
       const key = this.keys[this.keys.length - 1];
       if (this.keys.filter((k) => k === key).length >= 3) {
         return { over: true, winner: null, reason: 'threefold repetition', check };
