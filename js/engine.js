@@ -80,6 +80,9 @@
  *             order). Only types with a legal move are picked, so checkmate and
  *             stalemate are as usual. The orders are kept in the game (and its
  *             snapshot); the bot's search can't predict later ones.
+ *   training  regular chess with a tutor: on the player's turn the UI asks
+ *             the bot's coach (ChessAI.hint) which type of piece the best move
+ *             uses. The rules are exactly standard chess.
  *
  * In every variant a king can never be captured. Normally that changes
  * nothing, but a shift or switch can leave the player who just moved in check: the
@@ -106,6 +109,11 @@
   const PROMOTIONS = ['q', 'r', 'b', 'n'];
 
   const VARIANTS = {
+    training: {
+      name: 'Training mode',
+      description: 'Classical chess with a tutor. On each of your turns the coach works out the best move and tells ' +
+        'you which type of piece to move, but not which one or where: finding it is up to you.',
+    },
     standard: { name: 'Standard', description: 'Regular chess.' },
     wrap: {
       name: 'Wrap-around',

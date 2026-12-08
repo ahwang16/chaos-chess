@@ -53,10 +53,12 @@
   const buildBtn = $('buildBtn');
   const destroyBtn = $('destroyBtn');
   const housesMsg = $('housesMsg');
+  const coachInfo = $('coachInfo');
 
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
   }
+  variantSelect.value = 'standard'; // Training mode is listed first, but isn't the default
   const undoBtn = $('undoBtn');
 
   let game = new Chess();
@@ -82,6 +84,8 @@
   let considering = null;  // the player's offer the bot is thinking about
   // Catan houses
   let houseMode = null;    // 'build' | 'destroy' while the player picks a square
+  // Training variant
+  let coach = null;        // { key, hint }: the coach's hint for the position `key` (hint null while thinking)
 
   // ---- Bot (Web Worker when available, otherwise on the main thread) ------
 
@@ -123,17 +127,76 @@
     }
   }
 
-  function requestBotMove(done) {
-    // Flip-flop: on the last move before a swap the bot plays for the side it takes over next.
-    // Rotating: on the last move before a shift the bot judges moves after the shift.
+  /**
+   * Search options for the side to move. Flip-flop: on the last move before a
+   * swap, play for the side taken over next. Rotating: on the last move before
+   * a shift, judge moves after the shift.
+   */
+  function moveOptions() {
     const next = game.sanHistory.length + 1;
-    const options = {
+    return {
       handOver: !!flipSchedule && flipSchedule.isSwapPoint(next),
       rotate: rotSchedule && rotSchedule.isSwapPoint(next) ? rotAxis : null,
     };
+  }
+
+  function requestBotMove(done) {
     // Monopoly: the bot may want to offer a barter before moving.
     const task = game.variant === 'monopoly' ? 'turn' : 'move';
-    requestBot({ task, options, declined }, done);
+    requestBot({ task, options: moveOptions(), declined }, done);
+  }
+
+  // ---- Training variant coach (its own worker, so it never holds up the bot) --
+
+  let coachWorker = null;
+  let coachPending = null; // { id, done, request }
+  try {
+    coachWorker = new Worker('js/worker.js');
+    coachWorker.onmessage = (e) => {
+      if (coachPending && e.data.id === coachPending.id) {
+        const done = coachPending.done;
+        coachPending = null;
+        done(e.data);
+      }
+    };
+    coachWorker.onerror = (e) => {
+      e.preventDefault();
+      coachWorker = null;
+      if (coachPending) {
+        const { done, request, snapshot } = coachPending;
+        coachPending = null;
+        request.level = 'coachLite';
+        setTimeout(() => done(AI.runTask(Chess.fromSnapshot(snapshot), request)), 0);
+      }
+    };
+  } catch (_) {
+    coachWorker = null;
+  }
+
+  /** The position the coach is asked about: changes with every move, switch, undo or new game. */
+  const coachKey = () => `${gameToken}:${game.sanHistory.length}:${game.fen()}`;
+
+  /** Training: ask the coach about the player's move, unless it already was. */
+  function maybeCoach() {
+    if (game.variant !== 'training' || !canPlayerMove()) return;
+    const key = coachKey();
+    if (coach && coach.key === key) return;
+    coach = { key, hint: null };
+    const request = { task: 'hint', level: 'coach', options: moveOptions() };
+    const snapshot = game.snapshot();
+    const done = ({ hint }) => {
+      if (!coach || coach.key !== key) return; // the game moved on
+      coach.hint = hint || { none: true };
+      render();
+    };
+    if (coachWorker) {
+      coachPending = { id: ++requestId, done, request, snapshot };
+      coachWorker.postMessage({ id: coachPending.id, snapshot, request });
+    } else {
+      // Let "thinking" paint first; a lighter search, since it blocks the page.
+      request.level = 'coachLite';
+      setTimeout(() => done(AI.runTask(Chess.fromSnapshot(snapshot), request)), 30);
+    }
   }
 
   // ---- Flip-flop sides ----------------------------------------------------
@@ -650,6 +713,7 @@
     renderScheduleInfo(status);
     renderBarter();
     renderHouses();
+    renderCoach(status);
     undoBtn.disabled = thinking || animating || game.sanHistory.length === 0;
   }
 
@@ -731,6 +795,22 @@
     scheduleInfo.textContent = left === 1
       ? `${what} after this move.`
       : `${what} in ${Math.ceil(left / 2)} move${left > 2 ? 's' : ''}.`;
+  }
+
+  function renderCoach(status) {
+    maybeCoach();
+    const show = game.variant === 'training' && !status.over && game.turn === playerColor && !thinking && !animating &&
+      coach && coach.key === coachKey();
+    coachInfo.hidden = !show;
+    if (!show) return;
+    const h = coach.hint;
+    coachInfo.classList.toggle('thinking', !h);
+    if (!h) coachInfo.textContent = '🎓 Coach is thinking…';
+    else if (h.house) coachInfo.textContent = `🎓 Coach: the best move is to ${h.house} a house.`;
+    else if (h.piece) {
+      const name = PIECE_NAMES[h.piece];
+      coachInfo.textContent = `🎓 Coach: the best move is ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name} move.`;
+    } else coachInfo.textContent = '🎓 Coach: no idea, sorry.';
   }
 
   /** Flip-flop / rotating timing as picked in the panel. */

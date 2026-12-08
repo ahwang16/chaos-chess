@@ -12,6 +12,10 @@
  *   NOT to move, accept the barter the side to move offers (monopoly variant)?
  * ChessAI.findBarter(game, level, declined) -> barter | null: a barter the side
  *   to move would like to offer (monopoly variant), if any.
+ * ChessAI.hint(game, options, level) -> { piece } | { house } | null: training
+ *   variant: the type of piece ('p', 'n', ... 'k') the best move for the side to
+ *   move uses, or the house move ('build' | 'destroy') in catan; never which
+ *   piece or where it goes. Takes the same options as bestMove.
  * ChessAI.runTask(game, request): what the worker runs (see worker.js).
  */
 (function (root) {
@@ -21,6 +25,10 @@
     easy: { depth: 1, timeMs: 400, noise: 180 },  // greedy and sloppy
     medium: { depth: 3, timeMs: 1500, noise: 25 },
     hard: { depth: 6, timeMs: 3000, noise: 4 },
+    // The training variant's coach: at least as deep as Hard, and never sloppy.
+    coach: { depth: 6, timeMs: 2500, noise: 0 },
+    // The coach on the main thread (no Web Worker), so the page doesn't freeze long.
+    coachLite: { depth: 4, timeMs: 800, noise: 0 },
   };
 
   const MATE = 100000;
@@ -309,6 +317,13 @@
     return rootSearch(game, cfg.depth, cfg.timeMs, cfg.noise, options).move;
   }
 
+  /** Training mode: what kind of move the best one is (see the top of this file). */
+  function hint(game, options = {}, level = 'coach') {
+    const m = bestMove(game, level, options);
+    if (!m) return null;
+    return m.house ? { house: m.house } : { piece: m.piece.toLowerCase() };
+  }
+
   // ---- Monopoly barters -----------------------------------------------------
 
   /**
@@ -400,8 +415,10 @@
    *   { task: 'turn', level, options, declined }   -> { move, barter }: the move,
    *     plus a barter to offer first (monopoly), or null
    *   { task: 'judge', level, barter }             -> { accept }
+   *   { task: 'hint', level, options }             -> { hint } (training variant)
    */
   function runTask(game, req) {
+    if (req.task === 'hint') return { hint: hint(game, req.options || {}, req.level) };
     if (req.task === 'judge') return { accept: judgeBarter(game, req.barter, req.level) };
     const m = bestMove(game, req.level, req.options || {});
     const move = m && { from: m.from, to: m.to, promotion: m.promotion || null, house: m.house || null };
@@ -409,7 +426,7 @@
     return { move, barter };
   }
 
-  const api = { bestMove, judgeBarter, findBarter, runTask, analyze, evaluate, LEVELS, VALUE };
+  const api = { bestMove, hint, judgeBarter, findBarter, runTask, analyze, evaluate, LEVELS, VALUE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessAI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

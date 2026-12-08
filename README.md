@@ -17,6 +17,11 @@ Either:
 
 ## Variants
 
+- **Training mode**: classical chess with a tutor, to help you learn to play well. On each of your turns a coach
+  works out the best move (searching deeper than the Hard bot, with no randomness) and tells you only which
+  *type* of piece to move: "the best move is a knight move". It doesn't say which knight or where it goes,
+  so you still have to find it. The coach runs in its own Web Worker, so it never slows down the bot.
+  Opened from `file://` (no workers), it thinks less, to avoid freezing the page.
 - **Standard**: regular chess.
 - **Wrap-around**: the board wraps around like a donut. Pieces can leave one edge and come back on the
   opposite one, left/right *and* top/bottom (a bishop on f1 can reach a4 through g2 and h3).
@@ -157,6 +162,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/behind.js (behind enemy lines variant)
                  node tests/smuggle.js (smuggle variant)
                  node tests/drill.js (drill sergeant variant)
+                 node tests/training.js (training variant coach)
 ```
 
 ## Putting it on your GitHub Pages site

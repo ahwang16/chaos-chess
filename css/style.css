@@ -260,6 +260,9 @@ body {
   100% { color: var(--text); background: var(--panel-2); }
 }
 .schedule-info { margin: -6px 0 0; font-size: 13px; color: var(--accent); }
+/* Training: the coach's hint. */
+.coach-info { margin: -6px 0 0; font-size: 13px; color: var(--accent); }
+.coach-info.thinking { color: var(--muted); }
 
 .schedule-settings { display: flex; gap: 10px; }
 .schedule-settings[hidden], .controls label[hidden] { display: none; }
