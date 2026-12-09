@@ -1327,7 +1327,17 @@
   /** Identifies a barter regardless of the order the pieces were offered in. */
   const barterKey = (t) => `${t.piece.toLowerCase()}@${t.to}:${t.give.slice().sort((a, b) => a - b).join(',')}`;
 
-  const api = { Chess, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  /**
+   * The Crab Opening: one side's first two moves both push a rook pawn two
+   * squares (a4 and h4 for White, in either order; a5 and h5 for Black).
+   * Takes the game's SAN history.
+   */
+  function crabOpening(sans) {
+    const pair = (a, b) => [a, b].map((s) => (s || '').replace(/[+#]$/, '')).sort().join();
+    return pair(sans[0], sans[2]) === 'a4,h4' || pair(sans[1], sans[3]) === 'a5,h5';
+  }
+
+  const api = { Chess, crabOpening, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

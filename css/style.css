@@ -154,6 +154,26 @@ body {
   color: var(--piece-ink);
   text-shadow: var(--piece-halo);
 }
+/* Crab Opening: pieces are drawn crabs, sized off the glyph's font size so
+   they fit wherever a glyph would (board, captured row, pickers). */
+.piece.crab {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  text-shadow: none;
+}
+.piece.crab svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.board.scuttle .piece.crab { animation: scuttle 0.8s ease-in-out; }
+@keyframes scuttle {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-9%); }
+  40% { transform: translateX(9%); }
+  60% { transform: translateX(-6%); }
+  80% { transform: translateX(4%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board.scuttle .piece.crab { animation: none; }
+}
 /* Off the board (captured pieces) a dark page needs a lighter outline. */
 :root[data-mode="dark"] .captured .piece.black {
   text-shadow: 1px 0 var(--light), -1px 0 var(--light), 0 1px var(--light), 0 -1px var(--light);

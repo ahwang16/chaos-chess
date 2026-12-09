@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
+  const { Chess, crabOpening, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
   const AI = window.ChessAI;
   const Schedule = window.ChessSchedule;
 
@@ -321,13 +321,13 @@
     if (!pieceEl) { done(); return; }
     const token = gameToken;
     setTimeout(() => { if (token === gameToken) done(); }, SWITCH_MS);
-    pieceEl.textContent = GLYPH[m.piece.toLowerCase()];
+    pieceEl.innerHTML = pieceArt(m.piece);
     pieceEl.animate([
       { transform: 'rotateY(0deg) scale(1)' },
       { transform: 'rotateY(90deg) scale(1.2)' },
     ], { duration: SWITCH_MS / 2, easing: 'ease-in' }).onfinish = () => {
       if (!pieceEl.isConnected) return;
-      pieceEl.textContent = GLYPH[m.becomes.toLowerCase()];
+      pieceEl.innerHTML = pieceArt(m.becomes);
       pieceEl.animate([
         { transform: 'rotateY(-90deg) scale(1.2)' },
         { transform: 'rotateY(0deg) scale(1)' },
@@ -374,12 +374,12 @@
         for (let sq = 0; sq < 64; sq++) {
           if (before[sq] === game.board[sq]) continue;
           const pieceEl = boardEl.querySelector(`[data-sq="${sq}"] .piece`);
-          pieceEl.textContent = GLYPH[before[sq].toLowerCase()];
+          pieceEl.innerHTML = pieceArt(before[sq]);
           pieceEl.animate([
             { transform: 'rotateY(0deg) scale(1)' },
             { transform: 'rotateY(90deg) scale(1.15)' },
           ], { duration: SWITCH_MS / 2, easing: 'ease-in' }).onfinish = () => {
-            pieceEl.textContent = GLYPH[game.board[sq].toLowerCase()];
+            pieceEl.innerHTML = pieceArt(game.board[sq]);
             pieceEl.animate([
               { transform: 'rotateY(-90deg) scale(1.15)' },
               { transform: 'rotateY(0deg) scale(1)' },
@@ -703,11 +703,63 @@
 
   // ---- Rendering ----------------------------------------------------------
 
+  // Crab Opening: the board turns crab-colored and every piece becomes a crab
+  // in a hat (pawns go bare). Drawn in a 100×100 box; the crab shrinks toward
+  // its feet to leave room for the hat, which sits on its eyes.
+  let crabby = false;
+  const CRAB_INK = { w: ['#fff4e6', '#6e2416'], b: ['#5e1a17', '#2e0b09'] };
+  const GOLD = '#f4c64e', JEWEL = '#e8663f';
+  const pearl = (x, y) => `M${x - 3} ${y}a3 3 0 1 0 6 0a3 3 0 1 0-6 0`;
+  const CRAB_HATS = {
+    k: [['M36 37L35 24Q50 17 65 24L64 37Z', GOLD], ['M48 5h4v5h5v4h-5v6h-4v-6h-5v-4h5Z', GOLD], [pearl(50, 30), JEWEL]],
+    q: [['M37 37L36 20L43 28L50 15L57 28L64 20L63 37Z', GOLD], [pearl(36, 18) + pearl(50, 13) + pearl(64, 18), '#ffffff'], [pearl(50, 31), JEWEL]],
+    r: [['M36 37L36 16L42 16L42 21L47 21L47 16L53 16L53 21L58 21L58 16L64 16L64 37Z', '#d8cbbd'], ['M47 37L47 31Q50 27 53 31L53 37Z', '#7a5a48']],
+    b: [['M38 37L38 26Q39 13 50 6Q61 13 62 26L62 37Z', '#ffffff'], ['M38 31H62V35H38ZM48 11H52V31H48Z', GOLD]],
+    n: [['M37 37Q37 18 50 18Q63 18 63 37Z', '#cfd3db'], ['M50 18Q52 4 68 6Q60 10 56 18Z', '#f28aa0'], ['M42 28H58V31H42Z', '#2e0b09']],
+    p: [],
+  };
+  const crabCache = {};
+  function crabSVG(p) {
+    if (crabCache[p]) return crabCache[p];
+    const [shell, edge] = CRAB_INK[colorOf(p)];
+    const hat = CRAB_HATS[p.toLowerCase()].map(([d, fill]) => `<path d="${d}" fill="${fill}"/>`).join('');
+    return (crabCache[p] =
+      `<svg viewBox="0 0 100 100" aria-hidden="true" stroke="${edge}" stroke-linecap="round" stroke-linejoin="round">` +
+      '<g transform="translate(50 92) scale(0.88) translate(-50 -92)">' +
+      '<path fill="none" stroke-width="4" d="M30 60L14 54L7 62M29 67L12 68L8 78M32 74L18 80L16 90' +
+      'M70 60L86 54L93 62M71 67L88 68L92 78M68 74L82 80L84 90M36 50L24 36M64 50L76 36M44 46L41 33M56 46L59 33"/>' +
+      `<g fill="${shell}" stroke-width="3.5">` +
+      '<path d="M22 37Q6 32 10 16Q14 8 24 10L20 20L29 18Q32 34 22 37Z"/>' +
+      '<path d="M78 37Q94 32 90 16Q86 8 76 10L80 20L71 18Q68 34 78 37Z"/>' +
+      '<ellipse cx="50" cy="63" rx="26" ry="19"/></g>' +
+      '<path fill="#fff" stroke-width="2.5" d="M35.5 31a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M53.5 31a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0"/>' +
+      '<path fill="#2e0b09" stroke="none" d="M39.6 32a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0M55.6 32a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0"/>' +
+      '</g>' +
+      (hat ? `<g transform="translate(50 31) scale(0.97) translate(-50 -37)" stroke-width="3">${hat}</g>` : '') +
+      '</svg>');
+  }
+
+  /** What goes inside a piece's span: its glyph, or its crab. */
+  const pieceArt = (p) => (crabby ? crabSVG(p) : GLYPH[p.toLowerCase()]);
   const pieceHTML = (p, extra = '') =>
-    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'} ${extra}">${GLYPH[p.toLowerCase()]}</span>`;
+    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : ''} ${extra}">${pieceArt(p)}</span>`;
+
+  /** Switch the crab theme on or off to match the moves played so far. */
+  function syncCrab() {
+    const now = crabOpening(game.sanHistory);
+    if (now === crabby) return false;
+    crabby = now;
+    Palettes.setTheme(now ? 'crab' : null);
+    return now;
+  }
 
   function render() {
     syncSides();
+    // The crabs scuttle once when they arrive.
+    if (syncCrab()) {
+      boardEl.classList.add('scuttle');
+      setTimeout(() => boardEl.classList.remove('scuttle'), 900);
+    }
     const status = game.status();
     const last = game.lastMove();
     const checkSq = status.check ? game.kingSquare(game.turn) : -1;
