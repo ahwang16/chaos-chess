@@ -88,6 +88,13 @@
  *             king and a rook of its color start on their usual squares (the
  *             rank depends on where the king is). The position is the game's
  *             starting FEN, so snapshots and undo keep it.
+ *   pikachu   regular chess, but pieces sometimes rebel (see rebellion()):
+ *             instead of the move asked for, the piece refuses to move (the
+ *             side loses its turn: a `pass` move), goes to another of its legal
+ *             squares, or, very rarely, jumps to an empty square it couldn't
+ *             legally reach (a `wild` move). Rebellions never leave the
+ *             rebel's own king in check, so a piece in check never refuses.
+ *             The UI decides when to ask; the bot's search ignores rebellions.
  *   training  regular chess with a tutor: on the player's turn the UI asks
  *             the bot's coach (ChessAI.hint) which type of piece the best move
  *             uses. The rules are exactly standard chess.
@@ -223,7 +230,19 @@
         'of piece to move, picked at random from the types that have a legal move. Orders are orders: you have to ' +
         'move that type. If you are in check, the order is always one that can get you out of it.',
     },
+    pikachu: {
+      name: 'Pikachu mode',
+      description: 'Regular chess, but your pieces have opinions. Now and then one refuses: it stays put (you lose ' +
+        'the turn), goes somewhere else it could legally go, or, very rarely, goes somewhere it can\'t. The bot\'s ' +
+        'pieces are no better behaved. A piece won\'t rebel its own king into check.',
+    },
   };
+
+  // Pikachu: how often a piece rebels, and how (the rest of the time it goes
+  // somewhere else legal).
+  const REBEL_CHANCE = 1 / 6;
+  const REFUSE_SHARE = 0.4;
+  const WILD_SHARE = 0.1;
 
   // Board shifts for the rotate variant, as [dr, dc] in board rows/columns
   // (row 0 = rank 8). Every piece moves by this much, wrapping at the edges.
@@ -331,6 +350,7 @@
       this.smuggle = this.variant === 'smuggle';
       this.drill = this.variant === 'drill';
       this.scatter = this.variant === 'scatter';
+      this.pikachu = this.variant === 'pikachu';
       // Drill: where the sergeant's random orders come from (scatter: its colors).
       this.rng = options.rng || Math.random;
       if (fen == null) fen = this.scatter ? scatterFen(this.rng) : VARIANTS[this.variant].fen || START_FEN;
@@ -349,6 +369,7 @@
         if (m.rotate) { g.rotate(m.rotate); continue; }
         if (m.switch) { g.switchTo(m.switch.split('').map((p) => (p === '.' ? null : p))); continue; }
         if (m.barter) { if (!g.barter(m.barter)) throw new Error('illegal barter in snapshot'); continue; }
+        if (m.pass || m.wild) { if (!g.disobey(m)) throw new Error('illegal rebellion in snapshot'); continue; }
         if (!g.move(m)) throw new Error(`illegal move in snapshot: ${sqName(m.from)}${sqName(m.to)}`);
       }
       return g;
@@ -364,6 +385,7 @@
           if (rotate) return { rotate };
           if (barter) return { barter };
           if (switched) return { switch: switched.map((p) => p || '.').join('') };
+          if (m.pass || m.wild) return { from: m.from, to: m.to, pass: !!m.pass, wild: !!m.wild };
           return { from: m.from, to: m.to, promotion: m.promotion || null, house: m.house || null };
         }),
       };
@@ -870,10 +892,12 @@
       const rec = { m, castling: this.castling, ep: this.ep, half: this.half, full: this.full,
         unFrom: un[m.from], unTo: un[m.to], unExtra: false };
       this.history.push(rec);
-      if (m.house) {
-        // Catan: build or destroy a house.
-        rec.house = this.houses[m.to];
-        this.houses[m.to] = m.house === 'build' ? us : null;
+      if (m.house || m.pass) {
+        // Catan: build or destroy a house. Pikachu: a piece refuses (nothing moves).
+        if (m.house) {
+          rec.house = this.houses[m.to];
+          this.houses[m.to] = m.house === 'build' ? us : null;
+        }
         this.ep = -1;
         this.half++;
         if (us === 'b') this.full++;
@@ -994,8 +1018,8 @@
       }
       const m = u.m, b = this.board, un = this.unmoved;
       this.turn = opposite(this.turn);
-      if (m.house) {
-        this.houses[m.to] = u.house;
+      if (m.house || m.pass) {
+        if (m.house) this.houses[m.to] = u.house;
         this.ep = u.ep;
         this.half = u.half;
         this.full = u.full;
@@ -1052,6 +1076,85 @@
       this.sanHistory.push(san);
       this.keys.push(this.positionKey());
       if (this.drill) this._giveOrder();
+      return Object.assign({}, m, { san });
+    }
+
+    /**
+     * Pikachu: what the piece asked to make `input` ({ from, to, promotion? },
+     * a legal move) does instead, or null if it does as it's told. Returns a
+     * legal move (same piece, another square), { pass } (it refuses), or
+     * { wild } (it jumps to an empty square it can't legally reach). Never
+     * leaves the side to move in check. Play the result with move() or
+     * disobey().
+     */
+    rebellion(input, rng = Math.random) {
+      if (!this.pikachu || rng() >= REBEL_CHANCE) return null;
+      const piece = this.board[input.from];
+      if (!piece) return null;
+      const legal = this.moves();
+      const others = legal.filter((m) => m.from === input.from && m.to !== input.to && !m.house);
+      const roll = rng();
+      if (roll < WILD_SHARE) {
+        const wild = this._wildMoves(input.from);
+        if (wild.length) return wild[Math.floor(rng() * wild.length)];
+      }
+      if (roll < WILD_SHARE + REFUSE_SHARE || !others.length) {
+        return this.inCheck() ? null : { from: input.from, to: input.from, piece, pass: true };
+      }
+      // Another legal square: keep the promotion asked for, if it can.
+      const squares = [...new Set(others.map((m) => m.to))];
+      const to = squares[Math.floor(rng() * squares.length)];
+      const at = others.filter((m) => m.to === to);
+      return at.find((m) => m.promotion === (input.promotion || 'q')) || at[0];
+    }
+
+    /**
+     * Pikachu: empty squares the piece on `from` can't legally move to but
+     * could jump to without leaving its king in check. Pawns never land on
+     * the 1st or 8th rank (no surprise promotions).
+     */
+    _wildMoves(from) {
+      const piece = this.board[from], us = this.turn;
+      if (!piece || colorOf(piece) !== us) return [];
+      const legal = new Set(this._legalMoves(false).filter((m) => m.from === from).map((m) => m.to));
+      const pawn = piece === 'p' || piece === 'P';
+      const out = [];
+      for (let to = 0; to < 64; to++) {
+        if (to === from || this.board[to] || legal.has(to)) continue;
+        if (pawn && (to < 8 || to >= 56)) continue;
+        const m = { from, to, piece, captured: null, wild: true };
+        this._make(m);
+        if (!this.isAttacked(this.kingSquare(us), opposite(us))) out.push(m);
+        this._unmake();
+      }
+      return out;
+    }
+
+    /**
+     * Pikachu: play a rebellion from rebellion(): { from, pass: true } or
+     * { from, to, wild: true }. Returns the move played (with .san), or null
+     * if it isn't one the piece could make.
+     */
+    disobey(input) {
+      const piece = this.board[input.from];
+      if (!this.pikachu || !piece || colorOf(piece) !== this.turn) return null;
+      let m;
+      if (input.pass) {
+        if (this.inCheck()) return null;
+        m = { from: input.from, to: input.from, piece, captured: null, pass: true };
+      } else if (input.wild) {
+        m = this._wildMoves(input.from).find((x) => x.to === input.to);
+        if (!m) return null;
+      } else {
+        return null;
+      }
+      // "no." for a refusal; e2~e5 (or Ng1~e5) for a jump nothing allows.
+      const type = piece.toLowerCase();
+      let san = m.pass ? 'no.' : (type === 'p' ? '' : type.toUpperCase()) + sqName(m.from) + '~' + sqName(m.to);
+      this._make(m);
+      if (this.inCheck()) san += this.moves().length ? '+' : '#';
+      this.sanHistory.push(san);
+      this.keys.push(this.positionKey());
       return Object.assign({}, m, { san });
     }
 

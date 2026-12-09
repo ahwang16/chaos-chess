@@ -128,6 +128,12 @@ Either:
   the board. In check, the order is always a type that can get you out of it, so checkmate and stalemate work as
   usual. Undo keeps the order you had, so you can't take back a move to get a different one. The bot obeys its
   orders too, but can't predict later ones in its search.
+- **Pikachu mode**: regular chess, but pieces sometimes rebel (about one move in six, for you and the bot alike).
+  Instead of doing what it was told, the piece refuses to move (that side loses its turn), goes to another
+  square it could legally reach, or, very rarely, jumps to an empty square no rule allows. A rebel says "no."
+  in a speech bubble and pops. A rebellion never leaves the rebel's own king in check, so a piece never refuses
+  while its king is in check, and pawns never jump onto the last rank. The move list writes a refusal as `no.`
+  and a rule-breaking jump as `e2~b5` (or `Ng1~h5`). Undo re-rolls. The bot plays as if its pieces will listen.
 
 Pick the variant in the side panel. Changing the variant or any game setting starts a new game.
 
@@ -167,6 +173,7 @@ tests/           node tests/perft.js  (move generation)   node tests/ai.js  (bot
                  node tests/smuggle.js (smuggle variant)
                  node tests/drill.js (drill sergeant variant)
                  node tests/scatter.js (scatter start variant)
+                 node tests/pikachu.js (pikachu mode variant)
                  node tests/training.js (training variant coach)
 ```
 

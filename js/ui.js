@@ -17,6 +17,8 @@
   const SWITCH_MS = 600;   // switcheroo animation
   const BOT_PAUSE = 700;   // switcheroo: ms to show the bot's move, and the bot's switched pieces
   const BARTER_MS = 500;   // monopoly: pieces fading out / in
+  const REBEL_PAUSE = 900; // pikachu: ms to let a piece's "no." sink in before the game goes on
+  const REBEL_MS = 1800;   // pikachu: how long the speech bubble stays up
   const PIECE_NAMES = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', k: 'king' };
 
   const $ = (id) => document.getElementById(id);
@@ -301,9 +303,9 @@
         render();
         return;
       }
-      const played = move && game.move(move);
+      const played = move && command(move);
       render();
-      morph(played, advance); // flip-flop: after a swap the bot may move again
+      afterRebel(played, () => morph(played, advance)); // flip-flop: after a swap the bot may move again
     });
   }
 
@@ -815,6 +817,7 @@
       html += `<div class="${cls.join(' ')}" data-sq="${sq}">${inner}</div>`;
     }
     boardEl.innerHTML = html;
+    drawRebel();
 
     renderStatus(status);
     renderMoveList(status);
@@ -1004,10 +1007,58 @@
   }
 
   function playMove(m) {
-    const played = game.move(m);
+    const played = m.house ? game.move(m) : command(m);
     clearSelection();
     render();
-    morph(played, advance);
+    afterRebel(played, () => morph(played, advance));
+  }
+
+  // ---- Pikachu: pieces that say no ----------------------------------------
+
+  let rebel = null; // { sq, ply, fresh }: the piece that just rebelled
+  let rebelTimer = 0;
+
+  /** Play a move as asked, unless (Pikachu) the piece has other ideas. */
+  function command(m) {
+    const twist = game.rebellion(m);
+    if (!twist) return game.move(m);
+    const played = twist.pass || twist.wild ? game.disobey(twist) : game.move(twist);
+    if (!played) return game.move(m);
+    played.rebel = true;
+    rebel = { sq: played.to, ply: game.sanHistory.length, fresh: true };
+    clearTimeout(rebelTimer);
+    rebelTimer = setTimeout(() => { rebel = null; drawRebel(); }, REBEL_MS);
+    return played;
+  }
+
+  /** After a rebellion, pause so it can be seen; otherwise go straight on. */
+  function afterRebel(played, next) {
+    if (!played || !played.rebel) { next(); return; }
+    const token = gameToken;
+    setTimeout(() => { if (token === gameToken) next(); }, REBEL_PAUSE);
+  }
+
+  /** The rebel's speech bubble, over the board (so the board's edge doesn't clip it). */
+  function drawRebel() {
+    const frame = boardEl.parentElement;
+    for (const el of frame.querySelectorAll('.no-bubble')) el.remove();
+    if (!rebel || rebel.ply !== game.sanHistory.length) return;
+    const sqEl = boardEl.querySelector(`[data-sq="${rebel.sq}"]`);
+    if (!sqEl) return;
+    const bubble = document.createElement('div');
+    bubble.className = 'no-bubble';
+    bubble.textContent = 'no.';
+    bubble.setAttribute('role', 'status');
+    bubble.style.left = `${sqEl.offsetLeft + sqEl.offsetWidth * 0.6}px`;
+    bubble.style.top = `${sqEl.offsetTop + sqEl.offsetHeight * 0.1}px`;
+    if (rebel.fresh) {
+      // Pop in once; later re-renders just keep it up.
+      bubble.classList.add('fresh');
+      const pieceEl = sqEl.querySelector('.piece');
+      if (pieceEl) pieceEl.classList.add('rebel-pop');
+      rebel.fresh = false;
+    }
+    frame.appendChild(bubble);
   }
 
   function showPromotion(candidates) {
@@ -1136,6 +1187,7 @@
     promoEl.hidden = true;
     resetBarters();
     declined = [];
+    rebel = null;
     const choice = colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
@@ -1161,6 +1213,7 @@
     gameToken++;
     promoEl.hidden = true;
     resetBarters();
+    rebel = null;
     game.undo();
     // Take back the bot's moves too, so it's the player's turn again (in
     // flip-flop the bot can have moved twice in a row around a swap).
