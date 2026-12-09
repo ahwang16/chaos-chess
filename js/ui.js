@@ -108,7 +108,15 @@
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
   }
-  variantSelect.value = 'standard'; // Training mode is listed first, but isn't the default
+  // Keep the last picked variant across refreshes. Training mode is listed
+  // first, but isn't the default.
+  const VARIANT_KEY = 'chaosChess.variant';
+  let savedVariant = null;
+  try { savedVariant = localStorage.getItem(VARIANT_KEY); } catch (_) { /* storage blocked */ }
+  variantSelect.value = Object.hasOwn(VARIANTS, savedVariant) ? savedVariant : 'standard';
+  variantSelect.addEventListener('change', () => {
+    try { localStorage.setItem(VARIANT_KEY, variantSelect.value); } catch (_) { /* not saved */ }
+  });
   const undoBtn = $('undoBtn');
 
   let game = new Chess();
