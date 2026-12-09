@@ -375,8 +375,9 @@ body {
 .app.no-bg .panel { background: transparent; box-shadow: none; }
 
 .panel-full {
-  flex: 1;
-  min-height: 0;
+  /* Never shorter than its content, so a tall panel scrolls instead of
+     the move list sliding under the buttons. */
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -432,6 +433,7 @@ button svg {
   border: none;
   border-radius: 14px;
   background: var(--soft);
+  box-shadow: 0 2px 8px var(--shadow);
 }
 .app.collapsed .panel-actions { flex-direction: column; margin-top: auto; }
 .app.collapsed .panel-actions button { flex: none; width: 48px; }
@@ -535,6 +537,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .moves {
   flex: 1;
   min-height: 120px;
+  /* Its moves don't count toward its size: it fills the space left and
+     scrolls inside, rather than pushing the panel taller. */
+  contain: size;
   list-style: none;
   margin: 0;
   padding: 10px 16px;
@@ -698,4 +703,5 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
     overflow: visible;
   }
   #collapseBtn { display: none; }
+  .moves { contain: none; max-height: 40vh; }
 }
