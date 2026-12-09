@@ -643,6 +643,22 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   z-index: 3;
 }
 
+/* A destroyed house swells and flies apart (drawn over the board, then removed). */
+.house-burst { position: absolute; z-index: 15; pointer-events: none; }
+.house-burst .house { position: absolute; transform-origin: 50% 60%; }
+.house-burst .shard {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 16%;
+  height: 16%;
+  clip-path: polygon(50% 0, 100% 100%, 0 80%);
+}
+.house-burst.white .house path { fill: rgba(255, 252, 244, 0.8); stroke: #3a3226; }
+.house-burst.black .house path { fill: rgba(28, 28, 28, 0.7); stroke: #0d0d0d; }
+.house-burst.white .shard { background: #3a3226; }
+.house-burst.black .shard { background: #0d0d0d; }
+
 .houses[hidden] { display: none; }
 .houses button[aria-pressed="true"] { background: var(--accent); color: var(--btn-ink); border-color: var(--accent); }
 

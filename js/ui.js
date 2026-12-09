@@ -701,6 +701,46 @@
   });
 
   const HOUSE_PATH = 'M50 6 L94 44 H82 V94 H18 V44 H6 Z';
+  const BURST_MS = 650;
+  let burstPly = -1; // plies already seen (-1: none yet), so a destroyed house bursts only once
+
+  /** Catan: the house just destroyed on sq swells and flies apart into shards. */
+  function burstHouse(sq) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const sqEl = boardEl.querySelector(`[data-sq="${sq}"]`);
+    // Who owned it: the history entry that destroyed it remembers.
+    const rec = [...game.history].reverse().find((h) => h.m && h.m.house);
+    if (!sqEl || !rec || !rec.house) return;
+    const burst = document.createElement('div');
+    burst.className = `house-burst ${rec.house === 'w' ? 'white' : 'black'}`;
+    Object.assign(burst.style, {
+      left: `${sqEl.offsetLeft}px`, top: `${sqEl.offsetTop}px`,
+      width: `${sqEl.offsetWidth}px`, height: `${sqEl.offsetHeight}px`,
+    });
+    burst.innerHTML = `<svg class="house" viewBox="0 0 100 100" aria-hidden="true"><path d="${HOUSE_PATH}"/></svg>`;
+    const ease = 'cubic-bezier(0.2, 0.8, 0.3, 1)';
+    burst.firstChild.animate([
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(1.25)', opacity: 0.9, offset: 0.3 },
+      { transform: 'scale(1.5)', opacity: 0 },
+    ], { duration: BURST_MS * 0.7, easing: ease, fill: 'forwards' });
+    const n = 10;
+    for (let i = 0; i < n; i++) {
+      const shard = document.createElement('span');
+      shard.className = 'shard';
+      const a = (i / n) * 2 * Math.PI + Math.random() * 0.5;
+      const d = sqEl.offsetWidth * (0.55 + Math.random() * 0.45);
+      const spin = (Math.random() - 0.5) * 540;
+      shard.animate([
+        { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) ` +
+          `rotate(${spin}deg) scale(0.4)`, opacity: 0 },
+      ], { duration: BURST_MS, easing: ease, fill: 'forwards' });
+      burst.appendChild(shard);
+    }
+    boardEl.parentElement.appendChild(burst);
+    setTimeout(() => burst.remove(), BURST_MS + 50);
+  }
   /** A house of `owner` on a square; `jailed`: it holds the other side's piece (drawn over it as bars). */
   function houseHTML(owner, jailed) {
     const cls = owner === 'w' ? 'white' : 'black';
@@ -818,6 +858,10 @@
     }
     boardEl.innerHTML = html;
     drawRebel();
+    // Catan: a house that was just destroyed bursts (once, not on undo or re-render).
+    const ply = game.sanHistory.length;
+    if (last && last.house === 'destroy' && burstPly >= 0 && ply > burstPly) burstHouse(last.to);
+    burstPly = ply;
 
     renderStatus(status);
     renderMoveList(status);
