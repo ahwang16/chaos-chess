@@ -42,8 +42,8 @@
  *             color, or null). Instead of moving, the side to move may build a
  *             house on a square one of its pieces sees (attacks, counting
  *             squares its own pieces stand on) or destroy a house one of its
- *             pieces sees. These are moves with `house: 'build' | 'destroy'`
- *             and from = -1. A piece in a house can't be captured, and pieces
+ *             pieces sees (but not one built on the move just played). These
+ *             are moves with `house: 'build' | 'destroy'` and from = -1. A piece in a house can't be captured, and pieces
  *             can't land in the other side's houses or build on its pieces.
  *             Houses never block: pieces jump over them (the pieces in them
  *             still block as usual), and they don't shield a king from check.
@@ -179,7 +179,8 @@
     catan: {
       name: 'Ca-chess',
       description: 'Catan chess: regular chess, plus houses. Instead of moving, you can build a house on a square one of your ' +
-        'pieces can see (even under one of your own pieces), or destroy a house one of your pieces can see. ' +
+        'pieces can see (even under one of your own pieces), or destroy a house one of your pieces can see ' +
+        '(but not one that was just built). ' +
         'A piece in a house can\'t be captured, and pieces can\'t land in the other side\'s houses. ' +
         'Pieces jump over houses, and houses don\'t protect a king from check.',
       arrest: 'House arrest is on: pieces may enter the other side\'s houses but are stuck there (and can\'t ' +
@@ -481,8 +482,17 @@
       k += this.turn + this.castling + this.ep;
       if (this.wrap) for (const u of this.unmoved) k += u ? '1' : '0';
       if (this.demotion) for (const d of this.demoted) k += d ? '1' : '0';
-      if (this.catan) for (const h of this.houses) k += h || '.';
+      if (this.catan) {
+        for (const h of this.houses) k += h || '.';
+        k += this._freshHouse(); // it can't be destroyed yet, so it's a different position
+      }
       return k;
+    }
+
+    /** Catan: the square of a house built on the move just played (it can't be destroyed yet), or -1. */
+    _freshHouse() {
+      const h = this.history[this.history.length - 1];
+      return h && h.m && h.m.house === 'build' ? h.m.to : -1;
     }
 
     /** Catan, house arrest: the piece on sq sits in the other side's house, so it can't move or attack. */
@@ -687,12 +697,14 @@
     /**
      * Catan: house moves. A house can be built on a square one of our (free)
      * pieces sees, if it is empty or holds one of our pieces (or, with house
-     * arrest, one of theirs); any house one of our pieces sees can be destroyed.
+     * arrest, one of theirs); any house one of our pieces sees can be destroyed,
+     * except one built on the move just played.
      */
     _houseMoves(us, moves) {
-      const H = this.houses, b = this.board;
+      const H = this.houses, b = this.board, fresh = this._freshHouse();
       for (let sq = 0; sq < 64; sq++) {
         if (!H[sq] && b[sq] && colorOf(b[sq]) !== us && !this.houseArrest) continue;
+        if (sq === fresh) continue;
         if (!this.isAttacked(sq, us)) continue;
         moves.push({ from: -1, to: sq, piece: null, captured: null, house: H[sq] ? 'destroy' : 'build' });
       }

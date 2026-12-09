@@ -40,11 +40,16 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // Black can't build on white's pieces (no house arrest).
   check('black cannot build on the knight square (already a house)', !houseSqs(g, 'build').includes(sqIndex('d2')));
   check('black cannot build on white pieces', !houseSqs(g, 'build').includes(sqIndex('d1')));
-  // Black can destroy the house: the rook on d4 sees d2? No: d3 empty, d2 occupied -> seen.
+  // A house built on the move just played can't be destroyed yet.
+  check('black cannot destroy a house just built', !houseSqs(g, 'destroy').includes(sqIndex('d2')));
+  check('destroying it is refused', !destroy(g, 'd2') && g.houses[sqIndex('d2')] === 'w');
+  mv(g, 'e8f8');
+  mv(g, 'e1f1');
+  // A move later the rook on d4 (d3 empty, d2 occupied -> seen) can destroy it.
   check('black can destroy a house it sees', houseSqs(g, 'destroy').includes(sqIndex('d2')));
   const m = destroy(g, 'd2');
   check('destroy SAN', m && m.san === 'x⌂d2' && g.houses[sqIndex('d2')] === null, m && m.san);
-  mv(g, 'e1f1');
+  mv(g, 'f1g1');
   check('after destroying, the knight can be taken', targets(g, 'd4').includes(sqIndex('d2')));
 }
 
