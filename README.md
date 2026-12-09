@@ -129,8 +129,7 @@ Either:
   usual. Undo keeps the order you had, so you can't take back a move to get a different one. The bot obeys its
   orders too, but can't predict later ones in its search.
 
-Pick the variant in the side panel. It takes effect right away if no move has been played yet,
-otherwise with the next new game.
+Pick the variant in the side panel. Changing the variant or any game setting starts a new game.
 
 ## Features
 

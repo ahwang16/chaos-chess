@@ -940,15 +940,6 @@
     if (game.houseArrest) text += ` ${VARIANTS.catan.arrest}`;
     if (flipSchedule) text += ` Switching ${scheduleLabel(flipSchedule)}.`;
     if (rotSchedule) text += ` Shifting columns (h → a) ${scheduleLabel(rotSchedule)}.`;
-    const sched = flipSchedule || rotSchedule;
-    const pick = scheduleChoice();
-    if (v !== game.variant) {
-      text = `Now playing: ${VARIANTS[game.variant].name}. ${VARIANTS[v].name} starts with the next new game.`;
-    } else if (sched && (pick.mode !== sched.mode || (pick.mode === 'fixed' && pick.every !== sched.every))) {
-      text += ' The new settings start with the next new game.';
-    } else if (game.catan && arrestToggle.checked !== game.houseArrest) {
-      text += ` House arrest ${arrestToggle.checked ? 'starts' : 'ends'} with the next new game.`;
-    }
     variantInfo.textContent = text;
   }
 
@@ -1186,17 +1177,15 @@
     render();
   });
   levelSelect.addEventListener('change', render);
-  const settingChanged = () => {
-    // Switch right away if the game hasn't started; otherwise on the next new game.
-    if (game.sanHistory.length === 0) newGame();
-    else render();
-  };
-  variantSelect.addEventListener('change', settingChanged);
-  scheduleMode.addEventListener('change', settingChanged);
-  arrestToggle.addEventListener('change', settingChanged);
+  // Picking a new game setting starts a new game with it. (Bot level applies
+  // from its next move; the palette is only a look.)
+  variantSelect.addEventListener('change', newGame);
+  scheduleMode.addEventListener('change', newGame);
+  arrestToggle.addEventListener('change', newGame);
+  colorSelect.addEventListener('change', newGame);
   scheduleEvery.addEventListener('change', () => {
     scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
-    settingChanged();
+    newGame();
   });
 
   newGame();
