@@ -436,6 +436,16 @@ button svg {
 .app.collapsed .panel-actions { flex-direction: column; margin-top: auto; }
 .app.collapsed .panel-actions button { flex: none; width: 48px; }
 
+.credit {
+  margin-top: -8px;
+  align-self: center;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.credit:hover, .credit:focus-visible { color: var(--accent); text-decoration: underline; }
+.app.collapsed .credit { display: none; }
+
 /* Background toggle: filled circle = background on, open circle = off. */
 .bg-btn svg { width: 18px; height: 18px; }
 .bg-btn .dot-on { fill: currentColor; stroke: none; }
