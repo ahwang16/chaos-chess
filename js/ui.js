@@ -91,6 +91,20 @@
   narrow.addEventListener('change', applyPanel);
   applyPanel();
 
+  // ---- Palette and dark mode (applied by js/palettes.js) -------------------
+
+  const paletteSelect = $('paletteSelect');
+  const modeBtn = $('modeBtn');
+  for (const p of Palettes.list) paletteSelect.add(new Option(p.name, p.id));
+  function syncLook() {
+    const look = Palettes.get();
+    paletteSelect.value = look.palette;
+    modeBtn.setAttribute('aria-pressed', String(look.dark));
+  }
+  paletteSelect.addEventListener('change', () => { Palettes.set({ palette: paletteSelect.value }); syncLook(); });
+  modeBtn.addEventListener('click', () => { Palettes.set({ dark: !Palettes.get().dark }); syncLook(); });
+  syncLook();
+
   for (const [key, v] of Object.entries(VARIANTS)) {
     variantSelect.add(new Option(v.name, key));
   }

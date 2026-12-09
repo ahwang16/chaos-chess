@@ -146,6 +146,7 @@ otherwise with the next new game.
 ```
 index.html       page markup
 css/style.css    styles (board size and colors are CSS variables at the top)
+js/palettes.js   color palettes and dark mode: sets those CSS variables, remembers the choice
 js/engine.js     rules (all variants): move generation, make/unmake, SAN, game status
 js/ai.js         bot: negamax + alpha-beta, quiescence search, piece-square tables
 js/schedule.js   flip-flop and rotating variants: when the sides swap / the board shifts
