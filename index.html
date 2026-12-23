@@ -98,14 +98,20 @@
               <input type="number" id="scheduleEvery" min="1" max="99" value="3">
             </label>
           </div>
-          <label>play as
+          <label>opponent
+            <select id="opponentSelect">
+              <option value="bot">Bot</option>
+              <option value="friend">Friend</option>
+            </select>
+          </label>
+          <label id="colorLabel">play as
             <select id="colorSelect">
               <option value="w">White</option>
               <option value="b">Black</option>
               <option value="random">Random</option>
             </select>
           </label>
-          <label>bot
+          <label id="levelLabel">bot
             <select id="levelSelect">
               <option value="easy">Easy</option>
               <option value="medium" selected>Medium</option>

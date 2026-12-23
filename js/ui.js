@@ -19,7 +19,10 @@
   const BARTER_MS = 500;   // monopoly: pieces fading out / in
   const REBEL_PAUSE = 900; // pikachu: ms to let a piece's "no." sink in before the game goes on
   const REBEL_MS = 1800;   // pikachu: how long the speech bubble stays up
+  const TURN_PAUSE = 400;  // friend mode: ms to show a move before the board turns to the next player
+  const TURN_MS = 650;     // friend mode: board turning animation
   const PIECE_NAMES = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', k: 'king' };
+  const COLOR_NAMES = { w: 'White', b: 'Black' };
 
   const $ = (id) => document.getElementById(id);
   const boardEl = $('board');
@@ -27,7 +30,10 @@
   const movesEl = $('moves');
   const promoEl = $('promo');
   const promoBox = $('promoBox');
+  const opponentSelect = $('opponentSelect');
   const colorSelect = $('colorSelect');
+  const colorLabel = $('colorLabel');
+  const levelLabel = $('levelLabel');
   const levelSelect = $('levelSelect');
   const variantSelect = $('variantSelect');
   const variantInfo = $('variantInfo');
@@ -119,6 +125,12 @@
   variantSelect.addEventListener('change', () => {
     try { localStorage.setItem(VARIANT_KEY, variantSelect.value); } catch (_) { /* not saved */ }
   });
+  // ...and whether the last game was against the bot or a friend.
+  const OPPONENT_KEY = 'chaosChess.opponent';
+  try { if (localStorage.getItem(OPPONENT_KEY) === 'friend') opponentSelect.value = 'friend'; } catch (_) { /* storage blocked */ }
+  opponentSelect.addEventListener('change', () => {
+    try { localStorage.setItem(OPPONENT_KEY, opponentSelect.value); } catch (_) { /* not saved */ }
+  });
   const undoBtn = $('undoBtn');
 
   let game = new Chess();
@@ -126,6 +138,12 @@
   let playerColor = 'w';   // the color the player controls right now
   let flipped = false;     // board turned around by the Flip button
   let orientation = 'w';
+  // Friend mode: two people take turns on this device, and the board turns
+  // to face whoever moves next.
+  let friend = false;
+  let facing = 'w';        // the side the board faces (before the Flip button)
+  let turning = false;     // waiting to turn the board to the next player
+  let turnAnim = null;     // the board's turning animation, while it runs
   let flipSchedule = null; // flip-flop variant: when the sides swap
   let rotSchedule = null;  // rotating variant: when the board shifts
   const rotAxis = 'cols';  // ...and which way (ROTATIONS key): always columns
@@ -282,6 +300,11 @@
   let flashedSwap = 0; // swap point the status already flashed for
 
   function syncSides() {
+    if (friend) {
+      playerColor = game.turn; // whoever is to move is at the board
+      orientation = flipped ? opposite(facing) : facing;
+      return;
+    }
     // A move that ends the game ends it before any swap.
     const n = game.sanHistory.length;
     playerColor = colorAt(game.status().over ? Math.max(0, n - 1) : n);
@@ -290,6 +313,7 @@
 
   function maybeBotMove() {
     syncSides();
+    if (friend) { faceMover(); return; }
     if (game.turn === playerColor || game.status().over) return;
     thinking = true;
     render();
@@ -309,6 +333,58 @@
     });
   }
 
+  // ---- Friend mode: turn the board to the next player ---------------------
+
+  /** Turn the board to face the side to move (after a moment to see the last move), then call done. */
+  function faceMover(done = () => {}) {
+    if (game.status().over || facing === game.turn) { done(); return; }
+    const token = gameToken;
+    const still = reducedMotion();
+    turning = true;
+    render();
+    const finish = () => {
+      turning = false;
+      render();
+      done();
+    };
+    setTimeout(() => {
+      if (token !== gameToken) return;
+      facing = game.turn;
+      if (still) { finish(); return; }
+      boardEl.classList.add('turning');
+      const anim = turnAnim = boardEl.animate(TURN_FRAMES, TURN_OPTS);
+      render();
+      anim.onfinish = () => {
+        if (anim !== turnAnim) return;
+        turnAnim = null;
+        boardEl.classList.remove('turning');
+        if (token === gameToken) finish();
+      };
+    }, still ? 0 : TURN_PAUSE);
+  }
+  const TURN_OPTS = { duration: TURN_MS, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' };
+  // Half a turn, with the shadow's offset turned back the other way so it keeps falling below the board.
+  const TURN_FRAMES = Array.from({ length: 13 }, (_, k) => {
+    const deg = -180 + 15 * k, rad = (deg * Math.PI) / 180;
+    const x = (20 * Math.sin(rad)).toFixed(2), y = (20 * Math.cos(rad)).toFixed(2);
+    return { transform: `rotate(${deg}deg)`, boxShadow: `${x}px ${y}px 50px var(--shadow)` };
+  });
+
+  /** While the board turns, turn what's on each square the other way so it stays upright (again after each render). */
+  function counterTurn() {
+    if (!turnAnim) return;
+    for (const el of boardEl.querySelectorAll('.sq > :not(.coord)')) {
+      el.animate([{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }], TURN_OPTS).currentTime = turnAnim.currentTime;
+    }
+  }
+
+  function stopTurning() {
+    turning = false;
+    if (turnAnim) turnAnim.cancel();
+    turnAnim = null;
+    boardEl.classList.remove('turning');
+  }
+
   // ---- Rotating board -----------------------------------------------------
 
   /** After any move: shift the board or switch the pieces if due, then let the bot move. */
@@ -318,6 +394,8 @@
     if (game.status().over) maybeBotMove();
     else if (rotSchedule && rotSchedule.isSwapPoint(n)) shiftBoard(maybeBotMove);
     // Switcheroo: both sides make their first move as in standard chess.
+    // Friend mode: the next player sees their pieces switch, so turn the board first.
+    else if (game.variant === 'switcheroo' && n >= 2 && friend) faceMover(() => switchPieces(() => {}));
     else if (game.variant === 'switcheroo' && n >= 2) switchPieces(maybeBotMove);
     else maybeBotMove();
   }
@@ -405,7 +483,7 @@
         if (mine) done();
         else setTimeout(() => { if (token === gameToken) done(); }, BOT_PAUSE);
       }, still ? 0 : SWITCH_MS);
-    }, mine ? BOT_PAUSE : still ? 0 : SHIFT_PAUSE); // let the player see the bot's move first
+    }, mine && !friend ? BOT_PAUSE : still ? 0 : SHIFT_PAUSE); // let the player see the bot's move first
   }
 
   /**
@@ -515,6 +593,12 @@
     const token = gameToken;
     offeredAt = game.sanHistory.length;
     barterDraft = null;
+    if (friend) {
+      // The other player decides, at the same board.
+      incoming = { barter, move: null };
+      render();
+      return;
+    }
     considering = barter;
     thinking = true;
     render();
@@ -537,7 +621,13 @@
     const { barter, move } = incoming;
     incoming = null;
     if (accept) {
-      playBarter(barter, 'Trade done.');
+      playBarter(barter, friend ? 'Trade accepted!' : 'Trade done.');
+      return;
+    }
+    if (friend) {
+      // Declined: the player who offered makes a move instead.
+      barterNote = { text: 'Trade declined.', ply: game.sanHistory.length };
+      render();
       return;
     }
     declined.push(barterKey(barter));
@@ -602,6 +692,16 @@
     barterPlaceLabel.hidden = !d || d.give.length < 2;
     barterOk.parentElement.hidden = !(d || incoming);
 
+    if (incoming && friend) {
+      const by = COLOR_NAMES[game.turn];
+      barterTitle.textContent = `${by} offers a trade`;
+      barterMsg.textContent = `${by} gives up its ${describeBarter(incoming.barter)}. ` +
+        `${COLOR_NAMES[opposite(game.turn)]} decides.`;
+      barterOk.textContent = 'Accept';
+      barterCancel.textContent = 'Decline';
+      barterOk.disabled = false;
+      return;
+    }
     if (incoming) {
       barterTitle.textContent = 'The bot offers a trade';
       barterMsg.textContent = `The bot gives up its ${describeBarter(incoming.barter)}. ` +
@@ -688,6 +788,9 @@
         'Click the button again to cancel.';
     } else if (houseMode === 'destroy') {
       housesMsg.textContent = 'Click a highlighted house to destroy it. Click the button again to cancel.';
+    } else if (friend) {
+      const count = (c) => game.houses.filter((h) => h === c).length;
+      housesMsg.textContent = `Instead of moving, build or destroy a house. White has ${count('w')}, Black has ${count('b')}.`;
     } else {
       housesMsg.textContent = `Instead of moving, build or destroy a house. You have ${own} house${own === 1 ? '' : 's'}, ` +
         `the bot has ${theirs}.`;
@@ -857,6 +960,7 @@
       html += `<div class="${cls.join(' ')}" data-sq="${sq}">${inner}</div>`;
     }
     boardEl.innerHTML = html;
+    counterTurn();
     drawRebel();
     // Catan: a house that was just destroyed bursts (once, not on undo or re-render).
     const ply = game.sanHistory.length;
@@ -871,10 +975,11 @@
     renderBarter();
     renderHouses();
     renderCoach(status);
-    undoBtn.disabled = thinking || animating || game.sanHistory.length === 0;
+    undoBtn.disabled = thinking || animating || turning || game.sanHistory.length === 0;
   }
 
-  function renderStatus(status) {
+  /** The status line against the bot. */
+  function botStatus(status) {
     let text;
     if (status.over) {
       if (status.reason === 'checkmate') {
@@ -919,6 +1024,12 @@
         ? ` Your king is in check after the ${event}: get it out after the bot's move.`
         : ` The bot's king is in check after the ${event}: it must get out after your move.`;
     }
+    return text;
+  }
+
+  function renderStatus(status) {
+    const text = friend ? friendStatus(status) : botStatus(status);
+    const swap = recentSwap(), shift = recentShift();
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
     // Flash once per swap or shift (restarting the animation if one is still running).
@@ -929,6 +1040,36 @@
       statusEl.classList.add('swapped');
     }
     flashedSwap = event;
+  }
+
+  /** The status line in friend mode: both players are "you", so sides go by color. */
+  function friendStatus(status) {
+    const mover = COLOR_NAMES[game.turn], other = COLOR_NAMES[opposite(game.turn)];
+    let text;
+    if (status.over) {
+      const winner = COLOR_NAMES[status.winner];
+      if (status.reason === 'checkmate') text = `Checkmate. ${winner} wins!`;
+      else if (status.reason === 'smuggled') text = `${winner}'s king made it across. ${winner} wins!`;
+      else text = `Draw by ${status.reason}.`;
+      return text;
+    }
+    if (animating && game.variant === 'monopoly') text = 'Trading pieces…';
+    else if (incoming) text = `${mover} offers a trade. ${other}: accept or decline?`;
+    else if (barterDraft) text = `${mover}, put together your trade offer.`;
+    else if (houseMode) text = houseMode === 'build' ? 'Pick a square for your house.' : 'Pick a house to destroy.';
+    else if (animating) text = rotSchedule ? 'The board is shifting…' : `${mover}'s pieces are switching…`;
+    else text = status.check ? `Check! ${mover} to move.` : `${mover} to move.`;
+    if (game.smuggle && game.lastChance()) {
+      text = 'White\'s king made it across! Last move for Black: reach the 1st rank to draw. ' + text;
+    }
+    if (barterNote && barterNote.ply === game.sanHistory.length) text = `${barterNote.text} ${text}`;
+    // The swap lands after Black's move, so whoever just played Black plays White now, and goes again.
+    if (recentSwap()) text = `Sides switched! You're ${mover} now: go again.${status.check ? ' Check!' : ''}`;
+    if (recentShift()) text = `The board shifted! ${text}`;
+    if (exposedKing() >= 0) {
+      text += ` ${other}'s king is in check after the ${rotSchedule ? 'shift' : 'switch'}: it must get out after this move.`;
+    }
+    return text;
   }
 
   function renderScheduleInfo(status) {
@@ -982,6 +1123,7 @@
     scheduleModeText.textContent = v === 'rotate' ? 'When' : 'Switch sides';
 
     arrestLabel.hidden = v !== 'catan';
+    colorLabel.hidden = levelLabel.hidden = opponentSelect.value === 'friend';
 
     let text = VARIANTS[game.variant].description;
     if (game.houseArrest) text += ` ${VARIANTS.catan.arrest}`;
@@ -1022,7 +1164,8 @@
     };
 
     const bottom = orientation, top = opposite(orientation);
-    const name = (color) => (color === playerColor ? 'You' : `Bot (${LEVEL_NAMES[levelSelect.value]})`);
+    const name = (color) => (friend ? COLOR_NAMES[color]
+      : color === playerColor ? 'You' : `Bot (${LEVEL_NAMES[levelSelect.value]})`);
     $('bottomName').textContent = name(bottom);
     $('topName').textContent = name(top);
     $('bottomCaptured').innerHTML = capturedHTML(bottom);
@@ -1031,7 +1174,7 @@
 
   // ---- Input --------------------------------------------------------------
 
-  const canPlayerMove = () => !thinking && !animating && !barterDraft && !incoming &&
+  const canPlayerMove = () => !thinking && !animating && !turning && !barterDraft && !incoming &&
     game.turn === playerColor && !game.status().over;
 
   function select(sq) {
@@ -1232,9 +1375,12 @@
     resetBarters();
     declined = [];
     rebel = null;
-    const choice = colorSelect.value;
+    stopTurning();
+    friend = opponentSelect.value === 'friend';
+    const choice = friend ? 'w' : colorSelect.value;
     startColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
     flipped = false;
+    facing = 'w';
     game = new Chess(null, { variant: variantSelect.value, houseArrest: arrestToggle.checked });
     const pick = scheduleChoice();
     flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
@@ -1253,7 +1399,7 @@
   }
 
   function undo() {
-    if (thinking || animating || !game.sanHistory.length) return;
+    if (thinking || animating || turning || !game.sanHistory.length) return;
     gameToken++;
     promoEl.hidden = true;
     resetBarters();
@@ -1261,10 +1407,11 @@
     game.undo();
     // Take back the bot's moves too, so it's the player's turn again (in
     // flip-flop the bot can have moved twice in a row around a swap).
-    while (game.sanHistory.length && game.turn !== colorAt(game.sanHistory.length)) game.undo();
+    // With a friend, one move at a time.
+    while (!friend && game.sanHistory.length && game.turn !== colorAt(game.sanHistory.length)) game.undo();
     clearSelection();
     render();
-    maybeBotMove(); // e.g. player is black and undid back to the start
+    maybeBotMove(); // e.g. player is black and undid back to the start; with a friend, turns the board back
   }
 
   $('newBtn').addEventListener('click', newGame);
@@ -1280,6 +1427,7 @@
   scheduleMode.addEventListener('change', newGame);
   arrestToggle.addEventListener('change', newGame);
   colorSelect.addEventListener('change', newGame);
+  opponentSelect.addEventListener('change', newGame);
   scheduleEvery.addEventListener('change', () => {
     scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
     newGame();

@@ -2,7 +2,7 @@
 
 Chess, but something is always a little bit wrong.
 
-You play against a bot in your browser, in regular chess or in one of 17 variants where the board wraps around,
+You play against a bot or a friend in your browser, in regular chess or in one of 17 variants where the board wraps around,
 pieces rebel, bishops become popes or you build houses. It's plain HTML, CSS and JavaScript, with no
 dependencies and no build step.
 
@@ -58,6 +58,7 @@ The full rules, including the edge cases (castling, check, notation, what the bo
   deepening up to 6-ply, about 3 seconds a move)
 - Click or drag to move, with legal-move hints and last-move and check highlights
 - Play as White, Black or random, flip the board, and undo
+- Play a friend on the same computer: set **opponent** to Friend, and the board turns to face whoever moves next
 - Move list in algebraic notation, plus captured pieces and the material balance
 - 14 color palettes and a dark mode
 - The bot runs in a Web Worker, so the page stays responsive while it thinks

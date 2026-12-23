@@ -82,7 +82,7 @@ body {
   height: var(--size);
   border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 20px 50px var(--shadow);
+  box-shadow: 0 20px 50px var(--shadow); /* friend mode turns it with the board: see faceMover() */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -297,7 +297,10 @@ body {
   font-size: calc(var(--sq) * 0.15);
   font-weight: 700;
   opacity: 0.75;
+  transition: opacity 0.2s;
 }
+.board.turning { pointer-events: none; }
+.board.turning .coord { opacity: 0; }
 .coord.rank { top: 3%; left: 5%; }
 .coord.file { bottom: 2%; right: 6%; }
 .sq .coord { color: var(--coord-light); }
