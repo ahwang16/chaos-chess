@@ -59,6 +59,8 @@
   const destroyBtn = $('destroyBtn');
   const housesMsg = $('housesMsg');
   const coachInfo = $('coachInfo');
+  const farStatus = $('farStatus');
+  const topBar = $('topBar');
 
   // ---- Side panel: drawer, collapsed rail, background on/off ---------------
 
@@ -144,6 +146,11 @@
   let facing = 'w';        // the side the board faces (before the Flip button)
   let turning = false;     // waiting to turn the board to the next player
   let turnAnim = null;     // the board's turning animation, while it runs
+  // On a phone or tablet, friends sit at either end instead: the board stays
+  // put, and the far player's pieces, name and status face them.
+  const tabletopMedia = window.matchMedia('(max-width: 720px), (pointer: coarse)');
+  const tabletop = () => friend && tabletopMedia.matches;
+  let upside = null;       // tabletop: the color whose pieces are drawn upside down (the far end's)
   let flipSchedule = null; // flip-flop variant: when the sides swap
   let rotSchedule = null;  // rotating variant: when the board shifts
   const rotAxis = 'cols';  // ...and which way (ROTATIONS key): always columns
@@ -300,9 +307,12 @@
   let flashedSwap = 0; // swap point the status already flashed for
 
   function syncSides() {
+    upside = null;
     if (friend) {
       playerColor = game.turn; // whoever is to move is at the board
+      if (tabletop()) facing = 'w';
       orientation = flipped ? opposite(facing) : facing;
+      if (tabletop()) upside = opposite(orientation);
       return;
     }
     // A move that ends the game ends it before any swap.
@@ -337,7 +347,7 @@
 
   /** Turn the board to face the side to move (after a moment to see the last move), then call done. */
   function faceMover(done = () => {}) {
-    if (game.status().over || facing === game.turn) { done(); return; }
+    if (game.status().over || facing === game.turn || tabletop()) { done(); return; }
     const token = gameToken;
     const still = reducedMotion();
     turning = true;
@@ -498,10 +508,14 @@
     const size = boardEl.clientWidth / 8;
     // Screen column and row of a square.
     const pos = (sq) => (dir === 1 ? [sq & 7, sq >> 3] : [7 - (sq & 7), 7 - (sq >> 3)]);
-    const slide = (el, [x0, y0], [x1, y1]) => el.animate([
-      { transform: `translate(${x0 * size}px, ${y0 * size}px)` },
-      { transform: `translate(${x1 * size}px, ${y1 * size}px)` },
-    ], { duration: SHIFT_MS, easing: 'ease-in-out' });
+    const slide = (el, [x0, y0], [x1, y1]) => {
+      // An upside-down piece is turned after its transform, so it slides the other way round.
+      const k = el.classList.contains('upside') ? -size : size;
+      return el.animate([
+        { transform: `translate(${x0 * k}px, ${y0 * k}px)` },
+        { transform: `translate(${x1 * k}px, ${y1 * k}px)` },
+      ], { duration: SHIFT_MS, easing: 'ease-in-out' });
+    };
 
     for (let from = 0; from < 64; from++) {
       const p = before[from];
@@ -846,7 +860,7 @@
   }
   /** A house of `owner` on a square; `jailed`: it holds the other side's piece (drawn over it as bars). */
   function houseHTML(owner, jailed) {
-    const cls = owner === 'w' ? 'white' : 'black';
+    const cls = (owner === 'w' ? 'white' : 'black') + (owner === upside ? ' upside' : '');
     return {
       under: `<svg class="house ${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${HOUSE_PATH}"/></svg>`,
       over: jailed ? `<svg class="bars ${cls}" viewBox="0 0 100 100" aria-hidden="true">` +
@@ -895,7 +909,8 @@
   /** What goes inside a piece's span: its glyph, or its crab. */
   const pieceArt = (p) => (crabby ? crabSVG(p) : GLYPH[p.toLowerCase()]);
   const pieceHTML = (p, extra = '') =>
-    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : ''} ${extra}">${pieceArt(p)}</span>`;
+    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : ''}` +
+    `${colorOf(p) === upside ? ' upside' : ''} ${extra}">${pieceArt(p)}</span>`;
 
   /** Switch the crab theme on or off to match the moves played so far. */
   function syncCrab() {
@@ -1032,6 +1047,11 @@
     const swap = recentSwap(), shift = recentShift();
     statusEl.textContent = text;
     statusEl.classList.toggle('over', status.over);
+    // Tabletop: the same line at the far end, facing that player.
+    farStatus.hidden = !tabletop();
+    farStatus.textContent = text;
+    farStatus.classList.toggle('over', status.over);
+    topBar.classList.toggle('upside', !!upside);
     // Flash once per swap or shift (restarting the animation if one is still running).
     const event = swap || shift;
     if (event && event !== flashedSwap) {
@@ -1236,8 +1256,16 @@
     bubble.className = 'no-bubble';
     bubble.textContent = 'no.';
     bubble.setAttribute('role', 'status');
-    bubble.style.left = `${sqEl.offsetLeft + sqEl.offsetWidth * 0.6}px`;
-    bubble.style.top = `${sqEl.offsetTop + sqEl.offsetHeight * 0.1}px`;
+    const p = game.board[rebel.sq];
+    if (p && colorOf(p) === upside) {
+      // Facing the far player: the same spot, seen from their end.
+      bubble.classList.add('upside');
+      bubble.style.right = `${frame.clientWidth - sqEl.offsetLeft - sqEl.offsetWidth * 0.4}px`;
+      bubble.style.top = `${sqEl.offsetTop + sqEl.offsetHeight * 0.9}px`;
+    } else {
+      bubble.style.left = `${sqEl.offsetLeft + sqEl.offsetWidth * 0.6}px`;
+      bubble.style.top = `${sqEl.offsetTop + sqEl.offsetHeight * 0.1}px`;
+    }
     if (rebel.fresh) {
       // Pop in once; later re-renders just keep it up.
       bubble.classList.add('fresh');
@@ -1261,6 +1289,7 @@
       });
       promoBox.appendChild(btn);
     }
+    promoBox.classList.toggle('upside', playerColor === upside);
     promoEl.hidden = false;
   }
 
@@ -1428,6 +1457,14 @@
   arrestToggle.addEventListener('change', newGame);
   colorSelect.addEventListener('change', newGame);
   opponentSelect.addEventListener('change', newGame);
+  // Going between a phone-sized and a desktop-sized window mid-game:
+  // put the board straight, or turn it to whoever moves.
+  tabletopMedia.addEventListener('change', () => {
+    if (!friend) return;
+    stopTurning();
+    facing = tabletop() ? 'w' : game.turn;
+    render();
+  });
   scheduleEvery.addEventListener('change', () => {
     scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
     newGame();

@@ -17,9 +17,12 @@
     <section class="board-area">
       <div class="board-status" id="boardStatus" hidden></div>
       <div class="board-wrap">
-        <div class="player-bar">
-          <span class="name" id="topName">Bot</span>
-          <span class="captured" id="topCaptured"></span>
+        <div class="far-end" id="topBar">
+          <div class="player-bar">
+            <span class="name" id="topName">Bot</span>
+            <span class="captured" id="topCaptured"></span>
+          </div>
+          <div class="status far-status" id="farStatus" hidden></div>
         </div>
         <div class="board-frame">
           <div class="board" id="board" role="grid" aria-label="Chess board"></div>

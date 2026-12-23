@@ -690,6 +690,23 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .controls label.toggle input { width: auto; margin: 0; }
 
+/* ---- Tabletop: friends at either end of a phone or tablet ----------- */
+
+/* The far player's pieces, houses, name bar, status and promotion picker face them.
+   `rotate` (not transform) so it stacks with the pieces' own animations. */
+.piece.upside, .house.upside, .bars.upside, .promo-box.upside, .far-end.upside { rotate: 180deg; }
+/* Already turned with their box, or captured on the near player's side. */
+.promo-box .piece.upside, .captured .piece.upside { rotate: none; }
+.far-status[hidden] { display: none; }
+.far-status { margin: 4px 0 8px; text-align: center; font-size: 20px; }
+/* The rebel's bubble, seen from the far end: anchored at its top right. */
+.no-bubble.upside { transform: none; rotate: 180deg; }
+.no-bubble.upside.fresh { animation-name: bubble-in-upside; transform-origin: 50% 50%; }
+@keyframes bubble-in-upside {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
 /* ---- Small screens: the panel sits under the board, always open ------ */
 
 @media (max-width: 720px) {

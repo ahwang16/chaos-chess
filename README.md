@@ -58,7 +58,8 @@ The full rules, including the edge cases (castling, check, notation, what the bo
   deepening up to 6-ply, about 3 seconds a move)
 - Click or drag to move, with legal-move hints and last-move and check highlights
 - Play as White, Black or random, flip the board, and undo
-- Play a friend on the same computer: set **opponent** to Friend, and the board turns to face whoever moves next
+- Play a friend on the same device: set **opponent** to Friend. On a computer the board turns to face whoever moves next;
+  on a phone or tablet it stays put and you sit at either end, with the far player's pieces and status turned to face them
 - Move list in algebraic notation, plus captured pieces and the material balance
 - 14 color palettes and a dark mode
 - The bot runs in a Web Worker, so the page stays responsive while it thinks
