@@ -111,7 +111,13 @@
     paletteSelect.value = look.palette;
     modeBtn.setAttribute('aria-pressed', String(look.dark));
   }
-  paletteSelect.addEventListener('change', () => { Palettes.set({ palette: paletteSelect.value }); syncLook(); });
+  paletteSelect.addEventListener('change', () => {
+    const pieces = document.documentElement.dataset.pieces;
+    Palettes.set({ palette: paletteSelect.value });
+    syncLook();
+    // A palette with its own piece art (TUNA) needs the pieces redrawn.
+    if (document.documentElement.dataset.pieces !== pieces) render();
+  });
   modeBtn.addEventListener('click', () => { Palettes.set({ dark: !Palettes.get().dark }); syncLook(); });
   syncLook();
 
@@ -1078,10 +1084,22 @@
       '</svg>');
   }
 
-  /** What goes inside a piece's span: its glyph, or its crab. */
-  const pieceArt = (p) => (crabby ? crabSVG(p) : GLYPH[p.toLowerCase()]);
+  // TUNA: every piece, either side, is the same piece of tuna nigiri. Good luck.
+  const NIGIRI_SVG =
+    '<svg viewBox="0 0 100 100" aria-hidden="true" stroke="#6e1019" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">' +
+    '<ellipse cx="50" cy="86" rx="38" ry="5" fill="rgba(0,0,0,.16)" stroke="none"/>' +
+    '<path d="M17 58Q12 82 30 84L70 84Q88 82 83 58Z" fill="#fffdf7"/>' +
+    '<path fill="none" stroke="#e6dccb" stroke-width="2" d="M28 70q4-2 8 0M48 76q4-2 8 0M62 68q4-2 8 0M36 79q3-1.5 6 0M68 78q3-1.5 6 0"/>' +
+    '<path d="M7 57Q8 38 33 34Q60 29 86 38Q97 44 93 56Q86 64 70 62Q50 60 30 66Q9 70 7 57Z" fill="#e2384a"/>' +
+    '<path fill="none" stroke="#ff9aa5" stroke-width="2.5" opacity=".85" d="M24 38Q30 50 24 63M42 34Q49 46 44 62M60 33Q67 45 63 60M77 36Q84 46 81 58"/>' +
+    '<path fill="none" stroke="#fff" stroke-width="3" opacity=".55" d="M20 44Q40 35 62 36"/>' +
+    '</svg>';
+  const nigiri = () => !crabby && document.documentElement.dataset.pieces === 'nigiri';
+
+  /** What goes inside a piece's span: its glyph, its crab, or its nigiri. */
+  const pieceArt = (p) => (crabby ? crabSVG(p) : nigiri() ? NIGIRI_SVG : GLYPH[p.toLowerCase()]);
   const pieceHTML = (p, extra = '') =>
-    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : ''}` +
+    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : nigiri() ? ' nigiri' : ''}` +
     `${colorOf(p) === upside ? ' upside' : ''} ${extra}">${pieceArt(p)}</span>`;
 
   /** Switch the crab theme on or off to match the moves played so far. */

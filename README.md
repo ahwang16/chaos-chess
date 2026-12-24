@@ -61,7 +61,7 @@ The full rules, including the edge cases (castling, check, notation, what the bo
 - Play a friend on the same device: set **opponent** to Friend. On a computer the board turns to face whoever moves next;
   on a phone or tablet it stays put and you sit at either end, with the far player's pieces and status turned to face them
 - Move list in algebraic notation, plus captured pieces and the material balance
-- 15 color palettes and a dark mode
+- 16 color palettes and a dark mode
 - The bot runs in a Web Worker, so the page stays responsive while it thinks
 
 ## Host it yourself
