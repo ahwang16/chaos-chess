@@ -43,6 +43,12 @@
       light: { "bg": "#e8ebf4", "surface": "#fbfaf7", "light": "#fbf8f2", "dark": "#3f5aa8", "ink": "#1d2240", "muted": "#4a5076", "accent": "#c8202f", "spark": "#f5b400", "soft": "#eef0f7", "line": "#cdd3e6", "prev": "#5a6088", "hl": "#f5b400", "hl-edge": "#a15c00", "hl-img": "#f5b400", "light-img": "none", "dark-img": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60' preserveAspectRatio='none'%3E%3Crect width='60' height='60' fill='%233f5aa8'/%3E%3Cpath d='M0 0L60 60M60 0L0 60' stroke='%23fffdf8' stroke-width='10'/%3E%3Cpath d='M0 0L60 60M60 0L0 60' stroke='%23e04b57' stroke-width='3'/%3E%3Cpath d='M30 0V60M0 30H60' stroke='%23fffdf8' stroke-width='18'/%3E%3Cpath d='M30 0V60M0 30H60' stroke='%23e04b57' stroke-width='10'/%3E%3C/svg%3E\")", "edge-w": 0.07, "btn-ink": "#ffffff", "piece-ink": "#1d2240", "piece-halo": "none", "op-sel": 0.32, "op-target": 1, "op-cap": 1, "coord-light": "#4a5076", "coord-dark": "#ffffff" },
       dark: { "bg": "#10162e", "surface": "#18203d", "soft": "#20294b", "line": "#33406b", "ink": "#eef1fb", "muted": "#b3bbd8", "accent": "#ff6b78", "btn-ink": "#10162e" },
     },
+    // French Defense: cream squares; dark ones alternate blue and red by
+    // diagonal (.sq.alt, style.css). Highlights are gold fleurs-de-lis (style.css).
+    french: {
+      light: { "bg": "#f4efe6", "surface": "#fffcf6", "light": "#fbf7ef", "dark": "#3d5bb0", "ink": "#2a2440", "muted": "#5a5470", "accent": "#3d5bb0", "spark": "#ffc82e", "soft": "#f7f1e6", "line": "#e4dccd", "prev": "#7a7490", "hl": "#ffc82e", "hl-edge": "#6b3a00", "hl-img": "#ffc82e", "light-img": "none", "dark-img": "none", "edge-w": 0.07, "btn-ink": "#ffffff", "piece-ink": "#2a2440", "piece-halo": "none", "op-sel": 0.32, "op-target": 1, "op-cap": 1, "coord-light": "#5a5470", "coord-dark": "#ffffff" },
+      dark: { "bg": "#161a33", "surface": "#1e2342", "soft": "#272d52", "line": "#3a4270", "ink": "#f3f0fa", "muted": "#bcb7d4", "accent": "#ff7a85", "btn-ink": "#161a33" },
+    },
   };
   let theme = null;
 

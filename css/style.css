@@ -172,6 +172,36 @@ body {
 }
 :root[data-theme="london"] .sq.dark .coord { text-shadow: 0 0 2px #1d2240, 0 0 3px #1d2240; }
 
+/* French Defense: blue and red diagonals on cream, gold fleurs-de-lis. A
+   fleur for a move, one in each corner of a piece you could capture, a gold
+   frame on the selected square. */
+:root[data-theme="french"] {
+  --fleur: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.35' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3a6'/%3E%3Cstop offset='0.35' stop-color='%23ffc82e'/%3E%3Cstop offset='0.7' stop-color='%23e89400'/%3E%3Cstop offset='1' stop-color='%239c5a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%236b3a00' stroke-width='4.5' stroke-linejoin='round'%3E%3Cpath d='M44 62C40 48 30 36 20 36C10 36 4 44 6 54C8 60 15 62 19 57C14 55 13 49 18 47C26 45 34 53 38 64Z'/%3E%3Cpath d='M56 62C60 48 70 36 80 36C90 36 96 44 94 54C92 60 85 62 81 57C86 55 87 49 82 47C74 45 66 53 62 64Z'/%3E%3Cpath d='M50 3C40 16 36 30 42 44C44 50 46 55 46 60H54C54 55 56 50 58 44C64 30 60 16 50 3Z'/%3E%3Cpath d='M43 68C41 77 35 83 27 87C37 92 46 86 50 78C54 86 63 92 73 87C65 83 59 77 57 68Z'/%3E%3Cpath d='M46 68C47 79 48 87 50 95C52 87 53 79 54 68Z'/%3E%3Crect x='31' y='59' width='38' height='10' rx='4'/%3E%3Cpath d='M48.5 11C44 21 42.5 31 45 41M21 41C15 42 11 46 11 51M79 41C85 42 89 46 89 51' fill='none' stroke='%23fffbe6' stroke-width='3' stroke-linecap='round' opacity='.85'/%3E%3C/g%3E%3C/svg%3E");
+}
+:root[data-theme="french"] .sq.dark.alt { background: #e2505c; }
+:root[data-theme="french"] .sq.selected::before {
+  background: rgba(255, 200, 46, 0.32);
+  opacity: 1;
+  box-shadow: inset 0 0 0 calc(var(--sq) * 0.05) #e89400, inset 0 0 0 calc(var(--sq) * 0.0625) #6b3a00;
+}
+:root[data-theme="french"] .sq.target::before {
+  inset: 29%;
+  background: var(--fleur) center / contain no-repeat;
+  opacity: 1;
+  filter: drop-shadow(0 0 1.5px #fbf7ef) drop-shadow(0 1px 1px rgba(42, 36, 64, 0.35));
+}
+:root[data-theme="french"] .sq.capture::before { content: none; }
+:root[data-theme="french"] .sq.capture::after {
+  inset: 1%;
+  box-shadow: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.35' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3a6'/%3E%3Cstop offset='0.35' stop-color='%23ffc82e'/%3E%3Cstop offset='0.7' stop-color='%23e89400'/%3E%3Cstop offset='1' stop-color='%239c5a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%236b3a00' stroke-width='6' stroke-linejoin='round'%3E%3Cg transform='translate(50 50) rotate(-45) scale(.8) translate(-50 -50)'%3E%3Cpath d='M44 62C40 48 30 36 20 36C10 36 4 44 6 54C8 60 15 62 19 57C14 55 13 49 18 47C26 45 34 53 38 64Z'/%3E%3Cpath d='M56 62C60 48 70 36 80 36C90 36 96 44 94 54C92 60 85 62 81 57C86 55 87 49 82 47C74 45 66 53 62 64Z'/%3E%3Cpath d='M50 3C40 16 36 30 42 44C44 50 46 55 46 60H54C54 55 56 50 58 44C64 30 60 16 50 3Z'/%3E%3Cpath d='M43 68C41 77 35 83 27 87C37 92 46 86 50 78C54 86 63 92 73 87C65 83 59 77 57 68Z'/%3E%3Cpath d='M46 68C47 79 48 87 50 95C52 87 53 79 54 68Z'/%3E%3Crect x='31' y='59' width='38' height='10' rx='4'/%3E%3Cpath d='M48.5 11C44 21 42.5 31 45 41M21 41C15 42 11 46 11 51M79 41C85 42 89 46 89 51' fill='none' stroke='%23fffbe6' stroke-width='3' stroke-linecap='round' opacity='.85'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") top left / 32% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.35' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3a6'/%3E%3Cstop offset='0.35' stop-color='%23ffc82e'/%3E%3Cstop offset='0.7' stop-color='%23e89400'/%3E%3Cstop offset='1' stop-color='%239c5a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%236b3a00' stroke-width='6' stroke-linejoin='round'%3E%3Cg transform='translate(50 50) rotate(45) scale(.8) translate(-50 -50)'%3E%3Cpath d='M44 62C40 48 30 36 20 36C10 36 4 44 6 54C8 60 15 62 19 57C14 55 13 49 18 47C26 45 34 53 38 64Z'/%3E%3Cpath d='M56 62C60 48 70 36 80 36C90 36 96 44 94 54C92 60 85 62 81 57C86 55 87 49 82 47C74 45 66 53 62 64Z'/%3E%3Cpath d='M50 3C40 16 36 30 42 44C44 50 46 55 46 60H54C54 55 56 50 58 44C64 30 60 16 50 3Z'/%3E%3Cpath d='M43 68C41 77 35 83 27 87C37 92 46 86 50 78C54 86 63 92 73 87C65 83 59 77 57 68Z'/%3E%3Cpath d='M46 68C47 79 48 87 50 95C52 87 53 79 54 68Z'/%3E%3Crect x='31' y='59' width='38' height='10' rx='4'/%3E%3Cpath d='M48.5 11C44 21 42.5 31 45 41M21 41C15 42 11 46 11 51M79 41C85 42 89 46 89 51' fill='none' stroke='%23fffbe6' stroke-width='3' stroke-linecap='round' opacity='.85'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") top right / 32% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.35' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3a6'/%3E%3Cstop offset='0.35' stop-color='%23ffc82e'/%3E%3Cstop offset='0.7' stop-color='%23e89400'/%3E%3Cstop offset='1' stop-color='%239c5a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%236b3a00' stroke-width='6' stroke-linejoin='round'%3E%3Cg transform='translate(50 50) rotate(135) scale(.8) translate(-50 -50)'%3E%3Cpath d='M44 62C40 48 30 36 20 36C10 36 4 44 6 54C8 60 15 62 19 57C14 55 13 49 18 47C26 45 34 53 38 64Z'/%3E%3Cpath d='M56 62C60 48 70 36 80 36C90 36 96 44 94 54C92 60 85 62 81 57C86 55 87 49 82 47C74 45 66 53 62 64Z'/%3E%3Cpath d='M50 3C40 16 36 30 42 44C44 50 46 55 46 60H54C54 55 56 50 58 44C64 30 60 16 50 3Z'/%3E%3Cpath d='M43 68C41 77 35 83 27 87C37 92 46 86 50 78C54 86 63 92 73 87C65 83 59 77 57 68Z'/%3E%3Cpath d='M46 68C47 79 48 87 50 95C52 87 53 79 54 68Z'/%3E%3Crect x='31' y='59' width='38' height='10' rx='4'/%3E%3Cpath d='M48.5 11C44 21 42.5 31 45 41M21 41C15 42 11 46 11 51M79 41C85 42 89 46 89 51' fill='none' stroke='%23fffbe6' stroke-width='3' stroke-linecap='round' opacity='.85'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") bottom right / 32% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.35' y2='1'%3E%3Cstop offset='0' stop-color='%23fff3a6'/%3E%3Cstop offset='0.35' stop-color='%23ffc82e'/%3E%3Cstop offset='0.7' stop-color='%23e89400'/%3E%3Cstop offset='1' stop-color='%239c5a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%236b3a00' stroke-width='6' stroke-linejoin='round'%3E%3Cg transform='translate(50 50) rotate(-135) scale(.8) translate(-50 -50)'%3E%3Cpath d='M44 62C40 48 30 36 20 36C10 36 4 44 6 54C8 60 15 62 19 57C14 55 13 49 18 47C26 45 34 53 38 64Z'/%3E%3Cpath d='M56 62C60 48 70 36 80 36C90 36 96 44 94 54C92 60 85 62 81 57C86 55 87 49 82 47C74 45 66 53 62 64Z'/%3E%3Cpath d='M50 3C40 16 36 30 42 44C44 50 46 55 46 60H54C54 55 56 50 58 44C64 30 60 16 50 3Z'/%3E%3Cpath d='M43 68C41 77 35 83 27 87C37 92 46 86 50 78C54 86 63 92 73 87C65 83 59 77 57 68Z'/%3E%3Cpath d='M46 68C47 79 48 87 50 95C52 87 53 79 54 68Z'/%3E%3Crect x='31' y='59' width='38' height='10' rx='4'/%3E%3Cpath d='M48.5 11C44 21 42.5 31 45 41M21 41C15 42 11 46 11 51M79 41C85 42 89 46 89 51' fill='none' stroke='%23fffbe6' stroke-width='3' stroke-linecap='round' opacity='.85'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") bottom left / 32% no-repeat;
+  filter: drop-shadow(0 0 1.2px #fbf7ef);
+}
+
 /* Soleanna: shiny gold rings instead of shaded squares. Move targets spin
    like coins; a capture target gets a ring around the piece whose shine
    goes round. */
@@ -246,22 +276,33 @@ body {
   color: var(--piece-ink);
   text-shadow: var(--piece-halo);
 }
-/* Crab Opening, London System and TUNA: pieces are drawn (crabs, London, nigiri),
-   sized off the glyph's font size so they fit wherever a glyph would (board,
-   captured row, pickers). */
-.piece.crab, .piece.london, .piece.nigiri {
+/* Crab Opening, London System, French Defense and TUNA: pieces are drawn
+   (crabs, London, desserts, nigiri), sized off the glyph's font size so they
+   fit wherever a glyph would (board, captured row, pickers). */
+.piece.crab, .piece.london, .piece.french, .piece.nigiri {
   display: inline-block;
   width: 1.15em;
   height: 1.15em;
   text-shadow: none;
 }
-.piece.crab svg, .piece.london svg, .piece.nigiri svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.piece.crab svg, .piece.london svg, .piece.french svg, .piece.nigiri svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* London's pieces get a white outline so they stand out on the flags. */
 .piece.london svg {
   filter: drop-shadow(1.2px 0 0 #fffdf8) drop-shadow(-1.2px 0 0 #fffdf8) drop-shadow(0 1.2px 0 #fffdf8)
     drop-shadow(0 -1.2px 0 #fffdf8) drop-shadow(0 2px 1px rgba(20, 22, 28, 0.3));
 }
 .board.pull-up .piece.london { animation: pull-up 0.7s ease-out; }
+/* The French desserts get a cream outline, and are set down on arrival. */
+.piece.french svg {
+  filter: drop-shadow(1.2px 0 0 #fffcf6) drop-shadow(-1.2px 0 0 #fffcf6) drop-shadow(0 1.2px 0 #fffcf6)
+    drop-shadow(0 -1.2px 0 #fffcf6) drop-shadow(0 2px 1px rgba(42, 36, 64, 0.3));
+}
+.board.served .piece.french { animation: served 0.6s ease-out; }
+@keyframes served {
+  0% { transform: translateY(-10%) scale(1.06); }
+  60% { transform: translateY(2%) scale(0.98); }
+  100% { transform: none; }
+}
 @keyframes pull-up {
   0% { transform: translateY(-14%); }
   55% { transform: translateY(4%); }
@@ -277,7 +318,7 @@ body {
   80% { transform: translateX(4%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .board.scuttle .piece.crab, .board.pull-up .piece.london { animation: none; }
+  .board.scuttle .piece.crab, .board.pull-up .piece.london, .board.served .piece.french { animation: none; }
 }
 /* Pikachu: a piece that won't do as it's told says so. */
 .no-bubble {

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, crabOpening, londonSystem, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
+  const { Chess, crabOpening, londonSystem, frenchDefense, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
   const AI = window.ChessAI;
   const Schedule = window.ChessSchedule;
 
@@ -1049,7 +1049,7 @@
   // ---- Rendering ----------------------------------------------------------
 
   // An opening can bring its own look (a game theme in palettes.js): 'crab',
-  // 'london' or null. It lasts while the moves that make the opening do.
+  // 'london', 'french' or null. It lasts while the moves that make the opening do.
   let gameTheme = null;
 
   // Crab Opening: the board turns crab-colored and every piece becomes a crab
@@ -1197,7 +1197,96 @@
       `<svg viewBox="0 0 100 100" aria-hidden="true" stroke="${c.ink}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">` +
       LONDON_ART[p.toLowerCase()](c) + '</svg>');
   }
-  const THEME_ART = { crab: crabSVG, london: londonSVG };
+  // French Defense: a tricolore board and a dessert trolley. White is vanilla
+  // and strawberry, Black is chocolate. Drawn in a 100×100 box.
+  const FRENCH_INK = {
+    w: { ink: '#5a2d22', pastry: '#f2c47e', pastryDark: '#dc9a4e', filling: '#fff0c2', sponge: '#f8dc9c', spongeDark: '#e8c47c', frosting: '#fff6f8', cream: '#fffaf0', shell: '#f7c1cf', glaze: '#fbf0dc', ganache: '#c9e2a8' },
+    b: { ink: '#1f0e08', pastry: '#8a5232', pastryDark: '#5e3320', filling: '#3d1f14', sponge: '#6e3d26', spongeDark: '#7a4a2a', frosting: '#3d1f14', cream: '#c99a6a', shell: '#6e3d26', glaze: '#2e170e', ganache: '#2a140c' },
+  };
+  const FRENCH_ART = {
+    // gâteau des rois (crown included)
+    k: (c) =>
+      `<ellipse cx="50" cy="74" rx="40" ry="18" fill="${c.pastryDark}"/>` +
+      `<ellipse cx="50" cy="66" rx="40" ry="18" fill="${c.pastry}"/>` +
+      `<ellipse cx="50" cy="64" rx="15" ry="6" fill="${c.pastryDark}"/>` +
+      '<path d="M32 66V30L40 42L45 22L50 38L55 22L60 42L68 30V66Z" fill="#f2c14e"/>' +
+      '<g fill="#d8344a" stroke-width="1.5"><circle cx="45" cy="22" r="2.8"/><circle cx="55" cy="22" r="2.8"/></g>' +
+      '<circle cx="50" cy="52" r="3.5" fill="#3d5bb0" stroke-width="1.5"/>' +
+      `<path d="M10 66A40 18 0 0 0 90 66L65 64A15 6 0 0 1 35 64Z" fill="${c.pastry}" stroke="none"/>` +
+      '<path d="M35 64A15 6 0 0 0 65 64" fill="none"/>' +
+      '<g stroke-width="1.6"><rect x="17" y="67" width="9" height="6" rx="2" fill="#d8344a" transform="rotate(-20 21 70)"/><rect x="33" y="73" width="9" height="6" rx="2" fill="#6fb35a" transform="rotate(-8 37 76)"/><rect x="46" y="75" width="9" height="6" rx="2" fill="#f09a3a"/><rect x="59" y="73" width="9" height="6" rx="2" fill="#d8344a" transform="rotate(8 63 76)"/><rect x="74" y="67" width="9" height="6" rx="2" fill="#6fb35a" transform="rotate(20 78 70)"/></g>' +
+      '<g fill="#fffcf6" stroke="none"><circle cx="29" cy="74" r="1.6"/><circle cx="44" cy="80" r="1.6"/><circle cx="57" cy="81" r="1.6"/><circle cx="71" cy="75" r="1.6"/><circle cx="24" cy="62" r="1.5"/><circle cx="76" cy="62" r="1.5"/><circle cx="30" cy="56" r="1.5"/><circle cx="70" cy="56" r="1.5"/></g>',
+    // fruit tart
+    q: (c) =>
+      `<path d="M10 62L18 87H82L90 62Z" fill="${c.pastry}"/>` +
+      '<path d="M22 68L26 86M32 70L34 87M42 71L43 87M50 71V87M58 71L57 87M68 70L66 87M78 68L74 86" fill="none" stroke-width="1.6"/>' +
+      `<ellipse cx="50" cy="62" rx="40" ry="11" fill="${c.pastry}"/>` +
+      `<ellipse cx="50" cy="61" rx="34" ry="8" fill="${c.filling}"/>` +
+      '<g fill="#e0394e">' +
+      '<path d="M15 64Q14 50 22 40Q30 50 29 64Q22 67 15 64Z"/>' +
+      '<path d="M71 64Q70 50 78 40Q86 50 85 64Q78 67 71 64Z"/>' +
+      '<path d="M29 61Q28 44 36 33Q44 44 43 61Q36 64 29 61Z"/>' +
+      '<path d="M57 61Q56 44 64 33Q72 44 71 61Q64 64 57 61Z"/>' +
+      '<path d="M43 60Q42 40 50 27Q58 40 57 60Q50 63 43 60Z"/>' +
+      '</g>' +
+      '<g fill="#fbd3da" stroke="none"><circle cx="22" cy="52" r="1.2"/><circle cx="36" cy="45" r="1.2"/><circle cx="50" cy="40" r="1.3"/><circle cx="64" cy="45" r="1.2"/><circle cx="78" cy="52" r="1.2"/><circle cx="48" cy="50" r="1.1"/><circle cx="52" cy="46" r="1.1"/></g>' +
+      '<g fill="#3d4f9a" stroke-width="1.8"><circle cx="30" cy="67" r="4.5"/><circle cx="43" cy="68.5" r="4.5"/><circle cx="57" cy="68.5" r="4.5"/><circle cx="70" cy="67" r="4.5"/></g>' +
+      '<g fill="#9fb4ea" stroke="none"><circle cx="28.8" cy="65.6" r="1.2"/><circle cx="41.8" cy="67.1" r="1.2"/><circle cx="55.8" cy="67.1" r="1.2"/><circle cx="68.8" cy="65.6" r="1.2"/></g>',
+    // opéra cake
+    r: (c) =>
+      `<path d="M70 38L82 28V80L70 90Z" fill="${c.spongeDark}"/>` +
+      `<path d="M70 38L82 28V33L70 43Z" fill="${c.glaze}" stroke-width="1.6"/>` +
+      `<rect x="18" y="38" width="52" height="52" fill="${c.sponge}"/>` +
+      '<g stroke-width="1.2">' +
+      `<rect x="18" y="38" width="52" height="6" fill="${c.glaze}"/>` +
+      `<rect x="18" y="51" width="52" height="4" fill="${c.cream}"/>` +
+      `<rect x="18" y="62" width="52" height="4" fill="${c.ganache}"/>` +
+      `<rect x="18" y="73" width="52" height="4" fill="${c.cream}"/>` +
+      '<path d="M70 47L82 37M70 58L82 48M70 69L82 59M70 80L82 70" fill="none"/>' +
+      '</g>' +
+      `<path d="M18 38L30 28H82L70 38Z" fill="${c.glaze}"/>` +
+      '<path d="M36 34L44 30M50 33L60 29" fill="none" stroke="#fffcf6" stroke-width="2" opacity=".55"/>' +
+      '<path d="M56 31L62 29L66 31L61 34Z" fill="#f2c14e" stroke-width="1.2"/>' +
+      '<rect x="18" y="38" width="52" height="52" fill="none"/>',
+    // croquembouche
+    b: (c) =>
+      '<rect x="16" y="89" width="68" height="7" rx="2" fill="#c98a3c"/>' +
+      `<g fill="${c.pastry}">` +
+      '<circle cx="24" cy="81" r="8"/><circle cx="37" cy="82" r="8"/><circle cx="50" cy="82" r="8"/><circle cx="63" cy="82" r="8"/><circle cx="76" cy="81" r="8"/>' +
+      '<circle cx="30" cy="67" r="8"/><circle cx="43" cy="68" r="8"/><circle cx="57" cy="68" r="8"/><circle cx="70" cy="67" r="8"/>' +
+      '<circle cx="36" cy="53" r="8"/><circle cx="50" cy="54" r="8"/><circle cx="64" cy="53" r="8"/>' +
+      '<circle cx="43" cy="40" r="7.5"/><circle cx="57" cy="40" r="7.5"/>' +
+      '<circle cx="50" cy="28" r="7"/>' +
+      '</g>' +
+      '<path d="M46 22Q48 12 50 5Q52 12 54 22Z" fill="#f2c14e" stroke-width="2"/>' +
+      '<path d="M22 86Q40 62 74 74M28 72Q48 50 68 58M34 58Q50 40 62 44M40 44Q50 30 56 32" fill="none" stroke="#e8a94a" stroke-width="1.6" opacity=".9"/>' +
+      '<g fill="#fffcf6" stroke="none" opacity=".75"><circle cx="21" cy="78" r="1.8"/><circle cx="34" cy="79" r="1.8"/><circle cx="47" cy="79" r="1.8"/><circle cx="60" cy="79" r="1.8"/><circle cx="73" cy="78" r="1.8"/><circle cx="27" cy="64" r="1.8"/><circle cx="40" cy="65" r="1.8"/><circle cx="54" cy="65" r="1.8"/><circle cx="67" cy="64" r="1.8"/><circle cx="33" cy="50" r="1.8"/><circle cx="47" cy="51" r="1.8"/><circle cx="61" cy="50" r="1.8"/><circle cx="40" cy="37" r="1.7"/><circle cx="54" cy="37" r="1.7"/><circle cx="47" cy="25" r="1.6"/></g>',
+    // slice of cake
+    n: (c) =>
+      `<path d="M64 36L88 46V82L64 72Z" fill="${c.frosting}"/>` +
+      `<path d="M12 54L88 46V82L12 90Z" fill="${c.sponge}"/>` +
+      `<g fill="${c.cream}" stroke-width="1.6"><path d="M12 65L88 57V61L12 69Z"/><path d="M12 77L88 69V73L12 81Z"/></g>` +
+      `<path d="M12 54L64 36L88 46Z" fill="${c.frosting}"/>` +
+      `<path d="M12 54L88 46Q86 52 80 50Q76 55 70 51Q64 56 58 52Q52 57 46 53Q40 58 34 54Q28 59 22 55Q16 59 12 54Z" fill="${c.frosting}" stroke-width="1.8"/>` +
+      '<path d="M62 22Q72 14 80 22Q82 34 71 42Q60 34 62 22Z" fill="#e0394e"/>' +
+      '<path d="M64 20Q71 24 78 20M71 22V15" fill="none" stroke="#3e7a3a" stroke-width="2.5"/>' +
+      '<g fill="#fbd3da" stroke="none"><circle cx="67" cy="28" r="1.2"/><circle cx="74" cy="28" r="1.2"/><circle cx="70.5" cy="34" r="1.2"/></g>',
+    // macaron
+    p: (c) =>
+      '<g transform="translate(5 32) scale(0.9)">' +
+      `<path d="M20 28H80Q80 40 50 40Q20 40 20 28Z" fill="${c.shell}"/><rect x="22" y="20" width="56" height="8" rx="4" fill="${c.cream}"/><path d="M20 20Q20 1 50 1Q80 1 80 20Z" fill="${c.shell}"/>` +
+      '<path d="M32 10Q40 5 50 5" fill="none" stroke="#fffcf6" stroke-width="3" opacity=".6"/>' +
+      '</g>',
+  };
+  const frenchCache = {};
+  function frenchSVG(p) {
+    if (frenchCache[p]) return frenchCache[p];
+    const c = FRENCH_INK[colorOf(p)];
+    return (frenchCache[p] =
+      `<svg viewBox="0 0 100 100" aria-hidden="true" stroke="${c.ink}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">` +
+      FRENCH_ART[p.toLowerCase()](c) + '</svg>');
+  }
+  const THEME_ART = { crab: crabSVG, london: londonSVG, french: frenchSVG };
 
   /** What goes inside a piece's span: its glyph, its themed drawing, or its nigiri. */
   const pieceArt = (p) => (gameTheme ? THEME_ART[gameTheme](p) : nigiri() ? NIGIRI_SVG : GLYPH[p.toLowerCase()]);
@@ -1211,7 +1300,7 @@
    */
   function syncTheme() {
     const sans = game.sanHistory;
-    const now = crabOpening(sans) ? 'crab' : londonSystem(sans) ? 'london' : null;
+    const now = crabOpening(sans) ? 'crab' : londonSystem(sans) ? 'london' : frenchDefense(sans) ? 'french' : null;
     if (now === gameTheme) return null;
     gameTheme = now;
     Palettes.setTheme(now);
@@ -1220,10 +1309,11 @@
 
   function render() {
     syncSides();
-    // The crabs scuttle once when they arrive; London's pieces pull up.
+    // The crabs scuttle once when they arrive; London's pieces pull up;
+    // the desserts are served.
     const arrived = syncTheme();
     if (arrived) {
-      const move = arrived === 'crab' ? 'scuttle' : 'pull-up';
+      const move = { crab: 'scuttle', london: 'pull-up', french: 'served' }[arrived];
       boardEl.classList.add(move);
       setTimeout(() => boardEl.classList.remove(move), 900);
     }
@@ -1245,6 +1335,9 @@
       const sq = orientation === 'w' ? i : 63 - i;
       const r = sq >> 3, c = sq & 7;
       const cls = ['sq', (r + c) % 2 ? 'dark' : 'light'];
+      // Every other diagonal of dark squares, for boards that alternate two
+      // dark colors (the French theme's blue and red).
+      if ((r + c) % 4 === 3) cls.push('alt');
       if (last && (sq === last.from || sq === last.to || (last.barter && last.barter.give.includes(sq)))) cls.push('last');
       if (offered.has(sq)) cls.push('offered');
       if (sq === selected) cls.push('selected');

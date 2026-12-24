@@ -1464,7 +1464,16 @@
     return side(0, 'd4', 'Bf4') || side(1, 'd5', 'Bf5');
   }
 
-  const api = { Chess, crabOpening, londonSystem, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  /**
+   * The French Defense: 1.e4 e6. Takes the game's SAN history; check marks
+   * are ignored (not that either move can give check).
+   */
+  function frenchDefense(sans) {
+    const clean = (s) => (s || '').replace(/[+#]$/, '');
+    return clean(sans[0]) === 'e4' && clean(sans[1]) === 'e6';
+  }
+
+  const api = { Chess, crabOpening, londonSystem, frenchDefense, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
