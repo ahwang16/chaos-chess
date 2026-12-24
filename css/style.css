@@ -706,8 +706,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .moves .num { color: var(--muted); }
 .moves .current { font-weight: 700; }
-.moves li[data-mark] { border-bottom: 1px dashed var(--accent); }
-.moves li[data-mark]::after { content: attr(data-mark); position: absolute; right: 0; color: var(--accent); }
+.moves [data-mark]::after { content: attr(data-mark); margin-left: 0.5em; font-weight: 400; color: var(--accent); }
 
 /* ---- Monopoly barters ----------------------------------------------- */
 

@@ -27,9 +27,9 @@ would start in check through their own back rank. Pawns wrap only sideways, when
 ## Flip-flop
 
 Regular rules, but every few moves you and the bot swap sides: you take over its
-pieces and it takes over yours. Choose a fixed interval (every *N* full moves, default 3) or a
-random one (1 to 5 moves, re-rolled after each switch). Sides switch after Black's move, so whoever
-just played Black moves again right away as White. The panel counts down to the next switch, the
+pieces and it takes over yours. Choose a fixed interval (every *N* moves, at least 2, default 4) or a
+random one (1 to 5 moves, re-rolled after each switch). Moves by both sides count, so 4 means two each.
+Whoever moved just before a switch moves again right away with the other color. The panel counts down to the next switch, the
 board turns around so your pieces stay at the bottom, and the move list marks each switch with ⇄.
 The bot knows when a switch is coming: on its last move before one, it plays for the side it is
 about to take over (unless it can win on the spot). You can do the same.
@@ -38,8 +38,8 @@ about to take over (unless it can win on the spot). You can do the same.
 
 Regular rules, but every few moves the whole board shifts by one, carrying the pieces
 along: the h-file wraps around to become the new a-file (everything else moves one file right).
-Pick the timing: every *N* full moves (default 3) or randomly (1 to 5 moves,
-re-rolled after each shift). Shifts happen after Black's move and are animated. A shift cancels
+Pick the timing: every *N* moves, counting both sides' (default 3), or randomly (1 to 5 moves,
+re-rolled after each shift). Shifts are animated. A shift cancels
 castling rights and en passant. A shift can leave
 the player who just moved in check: kings are never captured, so the other player moves as usual
 and the checked player must then get out of check (or is mated). A shift can also give check or

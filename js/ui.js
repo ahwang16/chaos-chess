@@ -130,7 +130,11 @@
   let savedVariant = null;
   try { savedVariant = localStorage.getItem(VARIANT_KEY); } catch (_) { /* storage blocked */ }
   variantSelect.value = Object.hasOwn(VARIANTS, savedVariant) ? savedVariant : 'standard';
+  // Each timed variant starts from its own default interval.
+  const defaultEvery = () => (variantSelect.value === 'flipflop' ? Schedule.FLIP_EVERY : Schedule.DEFAULT_EVERY);
+  scheduleEvery.value = defaultEvery();
   variantSelect.addEventListener('change', () => {
+    scheduleEvery.value = defaultEvery();
     try { localStorage.setItem(VARIANT_KEY, variantSelect.value); } catch (_) { /* not saved */ }
   });
   // ...and whether the last game was against the bot or a friend.
@@ -301,13 +305,13 @@
   /**
    * The swap point the player hasn't seen yet: the sides swapped after the
    * last move, or after the one before it (when the bot moved right after the
-   * swap). 0 if none.
+   * swap; with a friend, both saw it happen). 0 if none.
    */
   function recentSwap() {
     const n = game.sanHistory.length;
     if (!flipSchedule || game.status().over) return 0;
     if (n > 0 && flipSchedule.isSwapPoint(n)) return n;
-    if (n > 1 && flipSchedule.isSwapPoint(n - 1)) return n - 1;
+    if (!friend && n > 1 && flipSchedule.isSwapPoint(n - 1)) return n - 1;
     return 0;
   }
   let flashedSwap = 0; // swap point the status already flashed for
@@ -548,7 +552,7 @@
     const n = game.sanHistory.length;
     if (!rotSchedule || animating || game.status().over) return 0;
     if (n > 0 && rotSchedule.isSwapPoint(n)) return n;
-    if (n > 1 && rotSchedule.isSwapPoint(n - 1)) return n - 1;
+    if (!friend && n > 1 && rotSchedule.isSwapPoint(n - 1)) return n - 1;
     return 0;
   }
 
@@ -1478,7 +1482,7 @@
       text = 'White\'s king made it across! Last move for Black: reach the 1st rank to draw. ' + text;
     }
     if (barterNote && barterNote.ply === game.sanHistory.length) text = `${barterNote.text} ${text}`;
-    // The swap lands after Black's move, so whoever just played Black plays White now, and goes again.
+    // Whoever just moved takes over the side to move, so they go again.
     if (recentSwap()) text = `Sides switched! You're ${mover} now: go again.${status.check ? ' Check!' : ''}`;
     if (recentShift()) text = `The board shifted! ${text}`;
     if (exposedKing() >= 0) {
@@ -1507,7 +1511,7 @@
     const left = sched.nextSwap(n) - n; // plies until the event
     scheduleInfo.textContent = left === 1
       ? `${what} after this move.`
-      : `${what} in ${Math.ceil(left / 2)} move${left > 2 ? 's' : ''}.`;
+      : `${what} in ${left} moves.`;
   }
 
   function renderCoach(status) {
@@ -1527,7 +1531,7 @@
   }
 
   /** Flip-flop / rotating timing as picked in the panel. */
-  const scheduleChoice = () => ({ mode: scheduleMode.value, every: Schedule.clampEvery(scheduleEvery.value) });
+  const scheduleChoice = () => ({ mode: scheduleMode.value, every: Schedule.clampEvery(scheduleEvery.value, defaultEvery()) });
   const scheduleLabel = ({ mode, every }) =>
     mode === 'random' ? 'randomly every 1–5 moves' : `every ${every} move${every > 1 ? 's' : ''}`;
 
@@ -1556,9 +1560,9 @@
     const markAttr = flipSchedule ? ' data-mark="⇄" title="Sides switched"' : ' data-mark="↻" title="Board shifted"';
     for (let i = 0; i < sans.length; i += 2) {
       const cur = (j) => (j === sans.length - 1 ? ' class="current"' : '');
-      const swap = marks.has(i + 2) ? markAttr : '';
-      html += `<li${swap}><span class="num">${i / 2 + 1}.</span><span${cur(i)}>${sans[i]}</span>` +
-        `<span${cur(i + 1)}>${sans[i + 1] || ''}</span></li>`;
+      const mark = (j) => (marks.has(j + 1) ? markAttr : '');
+      html += `<li><span class="num">${i / 2 + 1}.</span><span${cur(i)}${mark(i)}>${sans[i]}</span>` +
+        `<span${cur(i + 1)}${mark(i + 1)}>${sans[i + 1] || ''}</span></li>`;
     }
     movesEl.innerHTML = html;
     movesEl.scrollTop = movesEl.scrollHeight;
@@ -1807,6 +1811,11 @@
     facing = 'w';
     game = new Chess(null, { variant: variantSelect.value, houseArrest: arrestToggle.checked });
     const pick = scheduleChoice();
+    // Flip-flop: swapping after every single move would leave one player making all of them.
+    const least = game.variant === 'flipflop' ? 2 : 1;
+    pick.every = Math.max(least, pick.every);
+    scheduleEvery.min = least;
+    scheduleEvery.value = pick.every;
     flipSchedule = game.variant === 'flipflop' ? Schedule.createSchedule(pick.mode, pick.every) : null;
     rotSchedule = game.variant === 'rotate' ? Schedule.createSchedule(pick.mode, pick.every) : null;
     clearSelection();
@@ -1861,8 +1870,7 @@
     render();
   });
   scheduleEvery.addEventListener('change', () => {
-    scheduleEvery.value = Schedule.clampEvery(scheduleEvery.value);
-    newGame();
+    newGame(); // also tidies up the number typed
   });
 
   newGame();

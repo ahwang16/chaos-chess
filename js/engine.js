@@ -139,12 +139,12 @@
     flipflop: {
       name: 'Flip-flop',
       description: 'Every few moves the players swap sides: you take over the bot\'s pieces and it takes over yours. ' +
-        'Sides switch after Black\'s move, so whoever just played Black moves again right away as White.',
+        'Moves by both sides count. Whoever moved just before a switch moves again right away with the other color.',
     },
     rotate: {
       name: 'Rotating',
       description: 'Every few moves the board shifts, carrying the pieces along: the h-file wraps around to become ' +
-        'the a-file. Shifts happen after Black\'s move and cancel castling rights. If a shift leaves ' +
+        'the a-file. Moves by both sides count. Shifts cancel castling rights. If a shift leaves ' +
         'the player who just moved in check, their king cannot be taken: the other player moves as usual, ' +
         'then the checked player must get out of check.',
     },

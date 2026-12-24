@@ -11,20 +11,20 @@ function check(name, ok, detail = '') {
 }
 const uci = (m) => sqName(m.from) + sqName(m.to) + (m.promotion || '');
 
-// Fixed schedule: every 3 full moves = after plies 6, 12, 18...
+// Fixed schedule: every 3 moves, both sides counted = after plies 3, 6, 9...
 {
   const s = createSchedule('fixed', 3);
-  check('fixed: swap points', s.pointsUpTo(20).join(',') === '6,12,18', s.pointsUpTo(20).join(','));
-  check('fixed: swapsBy', s.swapsBy(5) === 0 && s.swapsBy(6) === 1 && s.swapsBy(13) === 2);
-  check('fixed: nextSwap', s.nextSwap(0) === 6 && s.nextSwap(6) === 12);
-  check('fixed: isSwapPoint', s.isSwapPoint(12) && !s.isSwapPoint(11) && !s.isSwapPoint(13));
-  check('fixed: every 1 move', createSchedule('fixed', 1).pointsUpTo(6).join(',') === '2,4,6');
+  check('fixed: swap points', s.pointsUpTo(10).join(',') === '3,6,9', s.pointsUpTo(10).join(','));
+  check('fixed: swapsBy', s.swapsBy(2) === 0 && s.swapsBy(3) === 1 && s.swapsBy(7) === 2);
+  check('fixed: nextSwap', s.nextSwap(0) === 3 && s.nextSwap(3) === 6);
+  check('fixed: isSwapPoint', s.isSwapPoint(6) && !s.isSwapPoint(5) && !s.isSwapPoint(7));
+  check('fixed: every 1 move', createSchedule('fixed', 1).pointsUpTo(3).join(',') === '1,2,3');
 }
 
 // Input clamping.
-check('clamp', clampEvery('') === 3 && clampEvery(0) === 3 && clampEvery('4') === 4 && clampEvery(2.7) === 2 && clampEvery(500) === 99);
+check('clamp', clampEvery('') === 3 && clampEvery(0) === 3 && clampEvery('4') === 4 && clampEvery(2.7) === 2 && clampEvery(500) === 99 && clampEvery('', 4) === 4);
 
-// Random schedule: gaps are 1-5 full moves, after black's move, and stable once drawn.
+// Random schedule: gaps are 1-5 moves (either side's), and stable once drawn.
 {
   let bad = 0;
   const gapsSeen = new Set();
@@ -33,19 +33,19 @@ check('clamp', clampEvery('') === 3 && clampEvery(0) === 3 && clampEvery('4') ==
     const pts = s.pointsUpTo(200);
     let prev = 0;
     for (const p of pts) {
-      const gap = (p - prev) / 2;
-      if (p % 2 || gap < 1 || gap > 5) bad++;
+      const gap = p - prev;
+      if (gap < 1 || gap > 5) bad++;
       gapsSeen.add(gap);
       prev = p;
     }
     if (s.pointsUpTo(200).join() !== pts.join()) bad++;
   }
-  check('random: gaps in 1..5, even plies, stable', bad === 0, `${bad} bad`);
+  check('random: gaps in 1..5, stable', bad === 0, `${bad} bad`);
   check('random: all gaps 1..5 occur', [1, 2, 3, 4, 5].every((g) => gapsSeen.has(g)), [...gapsSeen].sort().join(','));
   const seq = [0.0, 0.99, 0.5];
   let k = 0;
   const s = createSchedule('random', 3, () => seq[k++ % seq.length]);
-  check('random: uses rng', s.pointsUpTo(18).join(',') === '2,12,18', s.pointsUpTo(18).join(','));
+  check('random: uses rng', s.pointsUpTo(9).join(',') === '1,6,9', s.pointsUpTo(9).join(','));
 }
 
 // Hand-over: the bot is about to take over the other side, so it should not

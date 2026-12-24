@@ -2,10 +2,9 @@
  * Schedules for the flip-flop and rotating variants: after which moves the
  * sides swap (flip-flop) or the board shifts (rotating).
  *
- * A "move" here is a full move (white and black). Events happen after black's
- * move, i.e. after an even number of plies, so the event ("swap") points are plies
- * 2*n1, 2*n1 + 2*n2, ... where each n is the fixed interval or a fresh random
- * 1-5. The schedule is drawn once per game and extended lazily, so undo never
+ * A "move" here is one move by either side (a ply), so events can land after
+ * white's or black's move. The event ("swap") points are plies n1, n1 + n2, ...
+ * where each n is the fixed interval or a fresh random 1-5. The schedule is drawn once per game and extended lazily, so undo never
  * re-rolls it.
  *
  * ChessSchedule.createSchedule(mode, every, rng) -> schedule
@@ -15,17 +14,18 @@
   'use strict';
 
   const DEFAULT_EVERY = 3;
+  const FLIP_EVERY = 4; // flip-flop's default: an odd interval gives one player the extra move every round
   const RANDOM_MIN = 1, RANDOM_MAX = 5;
 
-  const clampEvery = (n) => {
+  const clampEvery = (n, fallback = DEFAULT_EVERY) => {
     n = Math.floor(Number(n));
-    return Number.isFinite(n) && n >= 1 ? Math.min(n, 99) : DEFAULT_EVERY;
+    return Number.isFinite(n) && n >= 1 ? Math.min(n, 99) : fallback;
   };
 
   function createSchedule(mode = 'fixed', every = DEFAULT_EVERY, rng = Math.random) {
     const random = mode === 'random';
     every = clampEvery(every);
-    const gap = () => 2 * (random ? RANDOM_MIN + Math.floor(rng() * (RANDOM_MAX - RANDOM_MIN + 1)) : every);
+    const gap = () => (random ? RANDOM_MIN + Math.floor(rng() * (RANDOM_MAX - RANDOM_MIN + 1)) : every);
     const points = [gap()];
     const extend = (ply) => {
       while (points[points.length - 1] <= ply) points.push(points[points.length - 1] + gap());
@@ -56,7 +56,7 @@
     };
   }
 
-  const api = { createSchedule, clampEvery, DEFAULT_EVERY, RANDOM_MIN, RANDOM_MAX };
+  const api = { createSchedule, clampEvery, DEFAULT_EVERY, FLIP_EVERY, RANDOM_MIN, RANDOM_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessSchedule = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -128,7 +128,7 @@ for (const level of ['easy', 'medium', 'hard']) {
       const ms = g.moves();
       if (!ms.length) break;
       g.move(ms[Math.floor(Math.random() * ms.length)]);
-      if (ply % 4 === 0 && g.moves().length) g.rotate(['cols', 'rows', 'both'][ply % 3]);
+      if (ply % 5 === 0 && g.moves().length) g.rotate(['cols', 'rows', 'both'][ply % 3]); // after either side's move
       if (g.kingSquare('w') < 0 || g.kingSquare('b') < 0) bad++;
       fens.push(g.fen());
     }
