@@ -1452,7 +1452,19 @@
     return pair(sans[0], sans[2]) === 'a4,h4' || pair(sans[1], sans[3]) === 'a5,h5';
   }
 
-  const api = { Chess, crabOpening, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
+  /**
+   * The London System: one side's first move pushes the d-pawn two squares
+   * and its queen's bishop goes to f4 (f5 for Black) by its third move.
+   * Takes the game's SAN history; check marks are ignored.
+   */
+  function londonSystem(sans) {
+    const clean = (s) => (s || '').replace(/[+#]$/, '');
+    const side = (first, pawn, bishop) =>
+      clean(sans[first]) === pawn && [sans[first + 2], sans[first + 4]].map(clean).includes(bishop);
+    return side(0, 'd4', 'Bf4') || side(1, 'd5', 'Bf5');
+  }
+
+  const api = { Chess, crabOpening, londonSystem, scatterFen, START_FEN, FRONTIER_FEN, BEHIND_FEN, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, sqIndex, barterKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ChessEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

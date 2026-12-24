@@ -38,6 +38,11 @@
       light: { "bg": "#fdeee8", "surface": "#fffaf7", "light": "#fcd5cc", "dark": "#e8663f", "ink": "#4a1a10", "muted": "#7f3424", "accent": "#b83d24", "spark": "#fbe38a", "soft": "#f9dcd3", "line": "#f2c4b8", "prev": "#8a3a28", "hl": "#fbe38a", "hl-edge": "#d9a91f", "hl-img": "#fbe38a", "light-img": "none", "dark-img": "none", "edge-w": 0.07, "btn-ink": "#ffffff", "piece-ink": "#4a1a10", "piece-white": "#fffdf7", "piece-white-edge": "#4a1a10", "piece-halo": "0 0 2px #fcd5cc", "op-sel": 0.85, "op-target": 0.7, "op-cap": 0.75, "coord-light": "#7f3424", "coord-dark": "#4a1a10" },
       dark: { "bg": "#2a1410", "surface": "#361a14", "soft": "#43221a", "line": "#5e3226", "ink": "#ffeee8", "muted": "#e0b3a6", "accent": "#ff8a66", "btn-ink": "#2a1410" },
     },
+    // London System: Union Jack squares against white. Highlights are brass (style.css).
+    london: {
+      light: { "bg": "#e8ebf4", "surface": "#fbfaf7", "light": "#fbf8f2", "dark": "#3f5aa8", "ink": "#1d2240", "muted": "#4a5076", "accent": "#c8202f", "spark": "#f5b400", "soft": "#eef0f7", "line": "#cdd3e6", "prev": "#5a6088", "hl": "#f5b400", "hl-edge": "#a15c00", "hl-img": "#f5b400", "light-img": "none", "dark-img": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60' preserveAspectRatio='none'%3E%3Crect width='60' height='60' fill='%233f5aa8'/%3E%3Cpath d='M0 0L60 60M60 0L0 60' stroke='%23fffdf8' stroke-width='10'/%3E%3Cpath d='M0 0L60 60M60 0L0 60' stroke='%23e04b57' stroke-width='3'/%3E%3Cpath d='M30 0V60M0 30H60' stroke='%23fffdf8' stroke-width='18'/%3E%3Cpath d='M30 0V60M0 30H60' stroke='%23e04b57' stroke-width='10'/%3E%3C/svg%3E\")", "edge-w": 0.07, "btn-ink": "#ffffff", "piece-ink": "#1d2240", "piece-halo": "none", "op-sel": 0.32, "op-target": 1, "op-cap": 1, "coord-light": "#4a5076", "coord-dark": "#ffffff" },
+      dark: { "bg": "#10162e", "surface": "#18203d", "soft": "#20294b", "line": "#33406b", "ink": "#eef1fb", "muted": "#b3bbd8", "accent": "#ff6b78", "btn-ink": "#10162e" },
+    },
   };
   let theme = null;
 

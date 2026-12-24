@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Chess, crabOpening, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
+  const { Chess, crabOpening, londonSystem, VARIANTS, ROTATIONS, rotateSq, colorOf, opposite, sqName, barterKey } = window.ChessEngine;
   const AI = window.ChessAI;
   const Schedule = window.ChessSchedule;
 
@@ -1048,10 +1048,13 @@
 
   // ---- Rendering ----------------------------------------------------------
 
+  // An opening can bring its own look (a game theme in palettes.js): 'crab',
+  // 'london' or null. It lasts while the moves that make the opening do.
+  let gameTheme = null;
+
   // Crab Opening: the board turns crab-colored and every piece becomes a crab
   // in a hat (pawns go bare). Drawn in a 100×100 box; the crab shrinks toward
   // its feet to leave room for the hat, which sits on its eyes.
-  let crabby = false;
   const CRAB_INK = { w: ['#fff4e6', '#6e2416'], b: ['#5e1a17', '#2e0b09'] };
   const GOLD = '#f4c64e', JEWEL = '#e8663f';
   const pearl = (x, y) => `M${x - 3} ${y}a3 3 0 1 0 6 0a3 3 0 1 0-6 0`;
@@ -1094,29 +1097,135 @@
     '<path fill="none" stroke="#ff9aa5" stroke-width="2.5" opacity=".85" d="M24 38Q30 50 24 63M42 34Q49 46 44 62M60 33Q67 45 63 60M77 36Q84 46 81 58"/>' +
     '<path fill="none" stroke="#fff" stroke-width="3" opacity=".55" d="M20 44Q40 35 62 36"/>' +
     '</svg>';
-  const nigiri = () => !crabby && document.documentElement.dataset.pieces === 'nigiri';
+  const nigiri = () => !gameTheme && document.documentElement.dataset.pieces === 'nigiri';
 
-  /** What goes inside a piece's span: its glyph, its crab, or its nigiri. */
-  const pieceArt = (p) => (crabby ? crabSVG(p) : nigiri() ? NIGIRI_SVG : GLYPH[p.toLowerCase()]);
+  // London System: the board goes Union Jack and the pieces go sightseeing.
+  // White is red, Black is black. Drawn in a 100×100 box.
+  const LONDON_INK = {
+    w: { body: '#c8202f', ink: '#2a0d10', trim: '#f4ecdf', glass: '#d6e3ea' },
+    b: { body: '#24272f', ink: '#0b0c10', trim: '#d9dce3', glass: '#7d8fa0' },
+  };
+  const LONDON_ART = {
+    // London Eye
+    k: (c) =>
+      '<path d="M50 42L28 93M50 42L72 93" fill="none" stroke-width="7"/>' +
+      `<path d="M50 42L28 93M50 42L72 93" fill="none" stroke="${c.body}" stroke-width="3.5"/>` +
+      '<path d="M50 42L82 42M50 42L77.7 58M50 42L66 69.7M50 42L50 74M50 42L34 69.7M50 42L22.3 58M50 42L18 42M50 42L22.3 26M50 42L34 14.3M50 42L50 10M50 42L66 14.3M50 42L77.7 26" fill="none" stroke-width="1.3"/>' +
+      '<circle cx="50" cy="42" r="32" fill="none" stroke-width="7.5"/>' +
+      `<circle cx="50" cy="42" r="32" fill="none" stroke="${c.body}" stroke-width="4.5"/>` +
+      `<g fill="${c.trim}" stroke-width="1.8">` +
+      '<circle cx="82" cy="42" r="4.2"/><circle cx="77.7" cy="58" r="4.2"/><circle cx="66" cy="69.7" r="4.2"/><circle cx="50" cy="74" r="4.2"/><circle cx="34" cy="69.7" r="4.2"/><circle cx="22.3" cy="58" r="4.2"/><circle cx="18" cy="42" r="4.2"/><circle cx="22.3" cy="26" r="4.2"/><circle cx="34" cy="14.3" r="4.2"/><circle cx="50" cy="10" r="4.2"/><circle cx="66" cy="14.3" r="4.2"/><circle cx="77.7" cy="26" r="4.2"/>' +
+      '</g>' +
+      `<circle cx="50" cy="42" r="5.5" fill="${c.body}"/>` +
+      `<rect x="20" y="91" width="60" height="6" rx="1.5" fill="${c.body}"/>`,
+    // Elizabeth Tower
+    q: (c) =>
+      '<path d="M50 0V5" fill="none" stroke-width="2"/>' +
+      '<circle cx="50" cy="5.5" r="2" fill="#f2c14e" stroke-width="1.2"/>' +
+      `<path d="M43.5 24L50 7L56.5 24Z" fill="${c.body}"/>` +
+      '<g fill="#f2c14e" stroke="none"><circle cx="47.2" cy="14" r="1.4"/><circle cx="52.8" cy="14" r="1.4"/><circle cx="45.8" cy="19" r="1.4"/><circle cx="54.2" cy="19" r="1.4"/></g>' +
+      '<rect x="40" y="23" width="20" height="3.5" fill="#f2c14e" stroke-width="1.5"/>' +
+      `<rect x="37" y="26.5" width="26" height="10" fill="${c.body}"/>` +
+      `<path d="M41 36V31Q42.5 28.5 44 31V36ZM48.5 36V31Q50 28.5 51.5 31V36ZM56 36V31Q57.5 28.5 59 31V36Z" fill="${c.trim}" stroke-width="1.2"/>` +
+      `<path d="M33 37L35 27L37 37ZM63 37L65 27L67 37Z" fill="${c.body}" stroke-width="1.8"/>` +
+      '<rect x="28" y="36.5" width="44" height="3.5" fill="#f2c14e" stroke-width="1.5"/>' +
+      `<path d="M26 41L28.5 30L31 41ZM69 41L71.5 30L74 41Z" fill="${c.body}" stroke-width="1.8"/>` +
+      '<g fill="#f2c14e" stroke="none"><circle cx="35" cy="27" r="1.5"/><circle cx="65" cy="27" r="1.5"/><circle cx="28.5" cy="30" r="1.6"/><circle cx="71.5" cy="30" r="1.6"/></g>' +
+      `<rect x="29" y="40" width="42" height="30" fill="${c.body}"/>` +
+      '<circle cx="50" cy="55" r="14.5" fill="#f2c14e" stroke-width="1.5"/>' +
+      '<circle cx="50" cy="55" r="11.5" fill="#fbf3dc" stroke-width="1.5"/>' +
+      '<path d="M50 55V46.5M50 55L56 58" fill="none" stroke="#16181e" stroke-width="2.2"/>' +
+      '<rect x="29" y="70" width="42" height="3" fill="#f2c14e" stroke-width="1.5"/>' +
+      `<path d="M33 73L31 95H69L67 73Z" fill="${c.body}"/>` +
+      `<path d="M40 91V81Q42.5 76.5 45 81V91ZM55 91V81Q57.5 76.5 60 81V91Z" fill="${c.trim}" stroke-width="1.5"/>` +
+      `<rect x="26" y="94" width="48" height="4" rx="1" fill="${c.body}"/>`,
+    // double-decker bus
+    r: (c) =>
+      `<rect x="19" y="9" width="62" height="79" rx="8" fill="${c.body}"/>` +
+      '<rect x="30" y="14" width="40" height="9" rx="1.5" fill="#16181e" stroke="none"/>' +
+      '<path d="M35 18.5H65" fill="none" stroke="#f2c14e" stroke-width="2" stroke-dasharray="4 2"/>' +
+      `<rect x="25" y="28" width="50" height="17" rx="2" fill="${c.glass}"/>` +
+      '<path d="M50 28V45" fill="none" stroke-width="2"/>' +
+      `<rect x="19" y="49" width="62" height="5" fill="${c.trim}"/>` +
+      `<rect x="25" y="58" width="50" height="14" rx="2" fill="${c.glass}"/>` +
+      `<circle cx="30" cy="80" r="4" fill="${c.trim}" stroke-width="2"/><circle cx="70" cy="80" r="4" fill="${c.trim}" stroke-width="2"/>` +
+      '<rect x="22" y="88" width="13" height="7" rx="2" fill="#16181e"/><rect x="65" y="88" width="13" height="7" rx="2" fill="#16181e"/>',
+    // St Paul's
+    b: (c) =>
+      '<path d="M50 1V11M46.5 4.5H53.5" fill="none" stroke="#f2c14e" stroke-width="2.2"/>' +
+      '<circle cx="50" cy="13" r="2.6" fill="#f2c14e" stroke-width="1.2"/>' +
+      `<rect x="45" y="15.5" width="10" height="10" fill="${c.body}"/>` +
+      `<path d="M30 44Q30 24 50 24Q70 24 70 44Z" fill="${c.body}"/>` +
+      `<path d="M40 44Q39 30 50 25M60 44Q61 30 50 25" fill="none" stroke="${c.trim}" stroke-width="1.5"/>` +
+      `<rect x="27" y="44" width="46" height="12" fill="${c.body}"/>` +
+      `<path d="M33 46.5V53.5M39 46.5V53.5M45 46.5V53.5M50 46.5V53.5M55 46.5V53.5M61 46.5V53.5M67 46.5V53.5" fill="none" stroke="${c.trim}" stroke-width="1.6"/>` +
+      `<rect x="17" y="56" width="66" height="34" fill="${c.body}"/>` +
+      `<path d="M29 69L50 59L71 69Z" fill="${c.body}"/>` +
+      `<path d="M34 72V87M41 72V87M48 72V87M52 72V87M59 72V87M66 72V87" fill="none" stroke="${c.trim}" stroke-width="2"/>` +
+      `<path d="M21 62V86M79 62V86" fill="none" stroke="${c.trim}" stroke-width="1.5" opacity=".7"/>` +
+      `<rect x="13" y="90" width="74" height="6" rx="1" fill="${c.body}"/>`,
+    // black cab
+    n: (c) =>
+      '<rect x="56" y="24" width="15" height="7" rx="1.5" fill="#f2c14e"/>' +
+      `<path d="M5 78V62Q5 55 13 54L30 51L38 35Q40 31 46 31H78Q87 31 89 41L92 55Q95 59 95 66V78Z" fill="${c.body}"/>` +
+      `<path d="M41 37H58V50H34Z" fill="${c.glass}" stroke-width="2"/>` +
+      `<path d="M62 37H80Q84 37 85 42L87 50H62Z" fill="${c.glass}" stroke-width="2"/>` +
+      '<path d="M60 52V74M5 66H95" fill="none" stroke-width="1.8"/>' +
+      `<circle cx="10" cy="59" r="2.8" fill="${c.trim}" stroke-width="1.5"/>` +
+      '<circle cx="26" cy="78" r="9" fill="#16181e"/><circle cx="26" cy="78" r="3.5" fill="#c9ccd4" stroke-width="1.5"/>' +
+      '<circle cx="76" cy="78" r="9" fill="#16181e"/><circle cx="76" cy="78" r="3.5" fill="#c9ccd4" stroke-width="1.5"/>',
+    // phone box
+    p: (c) =>
+      '<g transform="translate(50 97) scale(0.84) translate(-50 -97)">' +
+      `<path d="M28 20Q50 3 72 20Z" fill="${c.body}"/>` +
+      '<path d="M45 14L44 8L47.5 10.5L50 6L52.5 10.5L56 8L55 14Z" fill="#f2c14e" stroke-width="1.2"/>' +
+      `<rect x="26" y="20" width="48" height="5" fill="${c.body}"/>` +
+      `<rect x="29" y="25" width="42" height="69" fill="${c.body}"/>` +
+      '<rect x="33" y="28" width="34" height="6" fill="#16181e" stroke="none"/>' +
+      '<path d="M37 31H63" fill="none" stroke="#fffdf8" stroke-width="1.6" stroke-dasharray="2.5 1.5"/>' +
+      `<rect x="36" y="39" width="28" height="38" fill="${c.glass}" stroke-width="2"/>` +
+      `<path d="M45.3 39V77M54.7 39V77M36 48.5H64M36 58H64M36 67.5H64" fill="none" stroke="${c.body}" stroke-width="2"/>` +
+      '<rect x="62" y="81" width="3" height="8" rx="1" fill="#f2c14e" stroke-width="1.2"/>' +
+      `<rect x="25" y="93" width="50" height="4" fill="${c.body}"/>` +
+      '</g>',
+  };
+  const londonCache = {};
+  function londonSVG(p) {
+    if (londonCache[p]) return londonCache[p];
+    const c = LONDON_INK[colorOf(p)];
+    return (londonCache[p] =
+      `<svg viewBox="0 0 100 100" aria-hidden="true" stroke="${c.ink}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">` +
+      LONDON_ART[p.toLowerCase()](c) + '</svg>');
+  }
+  const THEME_ART = { crab: crabSVG, london: londonSVG };
+
+  /** What goes inside a piece's span: its glyph, its themed drawing, or its nigiri. */
+  const pieceArt = (p) => (gameTheme ? THEME_ART[gameTheme](p) : nigiri() ? NIGIRI_SVG : GLYPH[p.toLowerCase()]);
   const pieceHTML = (p, extra = '') =>
-    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${crabby ? ' crab' : nigiri() ? ' nigiri' : ''}` +
+    `<span class="piece ${colorOf(p) === 'w' ? 'white' : 'black'}${gameTheme ? ` ${gameTheme}` : nigiri() ? ' nigiri' : ''}` +
     `${colorOf(p) === upside ? ' upside' : ''} ${extra}">${pieceArt(p)}</span>`;
 
-  /** Switch the crab theme on or off to match the moves played so far. */
-  function syncCrab() {
-    const now = crabOpening(game.sanHistory);
-    if (now === crabby) return false;
-    crabby = now;
-    Palettes.setTheme(now ? 'crab' : null);
+  /**
+   * Switch the game theme to match the moves played so far. Returns the theme
+   * that just arrived, or null if nothing arrived. The crab wins a tie.
+   */
+  function syncTheme() {
+    const sans = game.sanHistory;
+    const now = crabOpening(sans) ? 'crab' : londonSystem(sans) ? 'london' : null;
+    if (now === gameTheme) return null;
+    gameTheme = now;
+    Palettes.setTheme(now);
     return now;
   }
 
   function render() {
     syncSides();
-    // The crabs scuttle once when they arrive.
-    if (syncCrab()) {
-      boardEl.classList.add('scuttle');
-      setTimeout(() => boardEl.classList.remove('scuttle'), 900);
+    // The crabs scuttle once when they arrive; London's pieces pull up.
+    const arrived = syncTheme();
+    if (arrived) {
+      const move = arrived === 'crab' ? 'scuttle' : 'pull-up';
+      boardEl.classList.add(move);
+      setTimeout(() => boardEl.classList.remove(move), 900);
     }
     const status = game.status();
     const last = game.lastMove();
