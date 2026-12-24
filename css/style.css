@@ -127,6 +127,52 @@ body {
   border: calc(var(--sq) * 0.08) solid var(--hl);
   opacity: 0.9;
 }
+/* Soleanna: shiny gold rings instead of shaded squares. Move targets spin
+   like coins; a capture target gets a ring around the piece whose shine
+   goes round. */
+:root[data-shape="ring"] {
+  --ring: linear-gradient(135deg, #fff7c2 0%, #ffd21f 32%, #e09a00 62%, #fff0a0 82%, #b87800 100%);
+}
+:root[data-shape="ring"] .sq.target::before {
+  inset: 29%;
+  border-radius: 50%;
+  opacity: 1;
+  background: var(--ring);
+  -webkit-mask: radial-gradient(closest-side, transparent 56%, #000 59% 96%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 56%, #000 59% 96%, transparent 100%);
+  animation: ring-coin 1.1s linear infinite;
+}
+:root[data-shape="ring"] .sq.target::after {
+  content: "";
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 214, 40, 0.5), transparent);
+}
+:root[data-shape="ring"] .sq.capture::before { content: none; }
+/* The last move: a gold edge (a gold wash turns muddy on the blue squares). */
+:root[data-shape="ring"] .sq.last::before {
+  opacity: 1;
+  background: none;
+  box-shadow: inset 0 0 0 calc(var(--sq) * 0.05) rgba(255, 204, 26, 0.9);
+}
+:root[data-shape="ring"] .sq.capture::after {
+  inset: 3%;
+  border-radius: 50%;
+  box-shadow: none;
+  background: var(--ring);
+  -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86% 97%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 84%, #000 86% 97%, transparent 100%);
+  animation: ring-turn 2s linear infinite;
+}
+@keyframes ring-coin {
+  from { transform: perspective(200px) rotateY(0deg); }
+  to { transform: perspective(200px) rotateY(360deg); }
+}
+@keyframes ring-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shape="ring"] .sq.target::before,
+  :root[data-shape="ring"] .sq.capture::after { animation: none; }
+}
 .sq.check::before, .sq.exposed::before {
   content: "";
   inset: 0;
@@ -145,10 +191,11 @@ body {
   cursor: grab;
 }
 .piece.white {
-  color: #fffdf7;
+  --edge: var(--piece-white-edge, var(--piece-ink));
+  color: var(--piece-white, #fffdf7);
   text-shadow:
-    1.5px 0 var(--piece-ink), -1.5px 0 var(--piece-ink), 0 1.5px var(--piece-ink), 0 -1.5px var(--piece-ink),
-    1.5px 1.5px var(--piece-ink), -1.5px -1.5px var(--piece-ink), 1.5px -1.5px var(--piece-ink), -1.5px 1.5px var(--piece-ink);
+    1.5px 0 var(--edge), -1.5px 0 var(--edge), 0 1.5px var(--edge), 0 -1.5px var(--edge),
+    1.5px 1.5px var(--edge), -1.5px -1.5px var(--edge), 1.5px -1.5px var(--edge), -1.5px 1.5px var(--edge);
 }
 .piece.black {
   color: var(--piece-ink);
@@ -725,3 +772,37 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   #collapseBtn { display: none; }
   .moves { contain: none; max-height: 40vh; }
 }
+
+/* Soleanna move and capture effects (moveFx in ui.js). Drawn over the board
+   and gone again in a second or two; the motion itself is set in script. */
+.fx { position: absolute; z-index: 15; pointer-events: none; }
+.fx-ring, .fx-gem { position: absolute; display: block; overflow: visible; }
+.fx-ring svg, .fx-gem svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fx-ring { filter: drop-shadow(0 0 4px rgba(255, 214, 40, 0.9)); }
+.fx-gem svg { position: relative; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.3)); }
+.fx-glow { position: absolute; border-radius: 50%; }
+.fx-streak {
+  position: absolute;
+  transform-origin: 0 50%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(47, 102, 216, 0), rgba(80, 140, 255, 0.8) 70%, rgba(255, 255, 255, 0.95));
+  filter: blur(1.5px);
+}
+.fx-streak i {
+  position: absolute;
+  left: 25%;
+  right: 10%;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.9);
+}
+.fx-streak i:first-child { top: -30%; }
+.fx-streak i:last-child { bottom: -30%; }
+.fx-flash {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #ff4a52;
+  box-shadow: 0 0 18px 4px rgba(227, 38, 46, 0.7), inset 0 0 14px rgba(255, 120, 120, 0.8);
+}
+.fx-piece { position: absolute; display: flex; align-items: center; justify-content: center; }
+.fx-star { position: absolute; }

@@ -858,6 +858,178 @@
     boardEl.parentElement.appendChild(burst);
     setTimeout(() => burst.remove(), BURST_MS + 50);
   }
+  // ---- Soleanna: move and capture effects ---------------------------------
+  // Only with a palette that asks for them (data-fx="soleanna" on <html>).
+  // White zips over with a speed streak; black blinks out and warps in. A
+  // capture spills gold rings and brings out the next of seven gems, and every
+  // seventh capture lights the capturing side up gold for a moment.
+
+  let fxPly = -1;   // plies already seen, so a move's effect plays once (not on undo or re-render)
+  let fxRuns = [];  // animations on board pieces, put back after each render: { sel, frames, opts, t0 }
+  const GEMS = [
+    { base: '#2ecc71', light: '#a6f7c6', dark: '#11803f', glow: 'rgba(46,204,113,.7)' },
+    { base: '#ef3340', light: '#ffa3aa', dark: '#9c1019', glow: 'rgba(239,51,64,.65)' },
+    { base: '#2f6bff', light: '#a8c3ff', dark: '#163ea8', glow: 'rgba(47,107,255,.65)' },
+    { base: '#35d3ec', light: '#bdf6ff', dark: '#0b879c', glow: 'rgba(53,211,236,.7)' },
+    { base: '#ffd21f', light: '#fff3a8', dark: '#b88a00', glow: 'rgba(255,210,31,.75)' },
+    { base: '#a84cf0', light: '#dcb4ff', dark: '#641aa8', glow: 'rgba(168,76,240,.65)' },
+    { base: '#e4eaf3', light: '#ffffff', dark: '#8a97ab', glow: 'rgba(255,255,255,.85)' },
+  ];
+  const RING_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<circle cx="20" cy="20" r="15" fill="none" stroke="url(#fx-gold)" stroke-width="6"/>' +
+    '<path d="M9 13 A14 14 0 0 1 17 6.5" fill="none" stroke="#fffbe0" stroke-width="2" stroke-linecap="round"/></svg>';
+  const STAR_SVG = '<svg viewBox="0 0 90 90" aria-hidden="true">' +
+    '<path d="M45 0 L52 38 L90 45 L52 52 L45 90 L38 52 L0 45 L38 38 Z" fill="#fff6c2"/></svg>';
+  const gemSVG = (g) => '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    `<path d="M12 6 L28 6 L36 15 L20 35 L4 15 Z" fill="${g.base}"/>` +
+    `<path d="M15 6 L25 6 L28 15 L12 15 Z" fill="${g.light}"/>` +
+    `<path d="M25 6 L28 6 L36 15 L28 15 Z" fill="${g.dark}"/>` +
+    `<path d="M4 15 L12 15 L20 35 Z" fill="${g.light}" opacity=".55"/>` +
+    `<path d="M28 15 L36 15 L20 35 Z" fill="${g.dark}"/>` +
+    `<path d="M12 6 L28 6 L36 15 L20 35 L4 15 Z" fill="none" stroke="${g.dark}" stroke-linejoin="round"/>` +
+    '<path d="M17 3 L18 7 L22 8 L18 9 L17 13 L16 9 L12 8 L16 7 Z" fill="#fff"/></svg>';
+  const COIN = [{ transform: 'perspective(120px) rotateY(0deg)' }, { transform: 'perspective(120px) rotateY(360deg)' }];
+
+  /** The rings' gold gradient, defined once for the whole page. */
+  function fxDefs() {
+    if (document.getElementById('fx-gold')) return;
+    document.body.insertAdjacentHTML('beforeend',
+      '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
+      '<linearGradient id="fx-gold" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#fff7c2"/><stop offset=".32" stop-color="#ffd21f"/>' +
+      '<stop offset=".62" stop-color="#e09a00"/><stop offset=".82" stop-color="#fff0a0"/>' +
+      '<stop offset="1" stop-color="#b87800"/></linearGradient></defs></svg>');
+  }
+
+  /** Animate pieces on the board matching `sel`, and again after each render until it ends. */
+  function fxPieces(sel, frames, opts) {
+    const run = { sel, frames, opts, t0: performance.now() };
+    fxRuns.push(run);
+    for (const el of boardEl.querySelectorAll(sel)) el.animate(frames, opts);
+    setTimeout(() => { fxRuns = fxRuns.filter((r) => r !== run); }, (opts.delay || 0) + opts.duration);
+  }
+  /** After a render: pick up running piece effects where they were. */
+  function replayFx() {
+    const now = performance.now();
+    for (const r of fxRuns) {
+      for (const el of boardEl.querySelectorAll(r.sel)) el.animate(r.frames, r.opts).currentTime = now - r.t0;
+    }
+  }
+
+  function moveFx(m) {
+    if (document.documentElement.dataset.fx !== 'soleanna' || reducedMotion()) return;
+    if (!m || m.from < 0 || m.house || !m.piece) return;
+    const fromEl = boardEl.querySelector(`[data-sq="${m.from}"]`);
+    const toEl = boardEl.querySelector(`[data-sq="${m.to}"]`);
+    if (!fromEl || !toEl) return;
+    fxDefs();
+    const s = toEl.offsetWidth;
+    const at = (el) => ({ x: el.offsetLeft + s / 2, y: el.offsetTop + s / 2 });
+    const a = at(fromEl), z = at(toEl);
+    const layer = document.createElement('div');
+    layer.className = 'fx';
+    Object.assign(layer.style, { left: 0, top: 0, width: `${boardEl.offsetWidth}px`, height: `${boardEl.offsetHeight}px` });
+    boardEl.parentElement.appendChild(layer);
+    setTimeout(() => layer.remove(), 2200);
+    /** A box of size w centered on (x, y) in the layer. */
+    const add = (cls, x, y, w, html = '') => {
+      const el = document.createElement('span');
+      el.className = cls;
+      Object.assign(el.style, { left: `${x - w / 2}px`, top: `${y - w / 2}px`, width: `${w}px`, height: `${w}px` });
+      el.innerHTML = html;
+      layer.appendChild(el);
+      return el;
+    };
+    const moved = `[data-sq="${m.to}"] .piece`;
+
+    if (colorOf(m.piece) === 'w') {
+      // Zip: the piece shoots over from its old square, a streak behind it.
+      fxPieces(moved, [{ transform: `translate(${a.x - z.x}px, ${a.y - z.y}px)` }, { transform: 'none' }],
+        { duration: 220, easing: 'cubic-bezier(0.15, 0.8, 0.3, 1)' });
+      const len = Math.hypot(z.x - a.x, z.y - a.y), ang = Math.atan2(z.y - a.y, z.x - a.x);
+      const streak = document.createElement('span');
+      streak.className = 'fx-streak';
+      streak.innerHTML = '<i></i><i></i>';
+      Object.assign(streak.style, { left: `${a.x}px`, top: `${a.y - s * 0.18}px`, width: `${len}px`, height: `${s * 0.36}px` });
+      layer.appendChild(streak);
+      streak.animate([
+        { transform: `rotate(${ang}rad) scaleX(0)`, opacity: 1 },
+        { transform: `rotate(${ang}rad) scaleX(1)`, opacity: 1, offset: 0.35 },
+        { transform: `rotate(${ang}rad) scaleX(1)`, opacity: 0 },
+      ], { duration: 600, easing: 'ease-out', fill: 'forwards' });
+    } else {
+      // Warp: the piece blinks out in a red flash and pops up on its new square.
+      add('fx-piece', a.x, a.y, s, pieceHTML(m.piece)).animate([
+        { transform: 'none', opacity: 1 },
+        { transform: 'scale(0.1) rotate(-90deg)', opacity: 0, filter: 'brightness(2) drop-shadow(0 0 8px #e3262e)' },
+      ], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+      for (const [p, delay] of [[a, 0], [z, 80]]) {
+        add('fx-flash', p.x, p.y, s * 0.95).animate([
+          { transform: 'scale(0.2)', opacity: 1 },
+          { transform: 'scale(1.5)', opacity: 0 },
+        ], { duration: 450, delay, easing: 'ease-out', fill: 'both' });
+      }
+      // Done within friend mode's pause before the board turns (TURN_PAUSE).
+      fxPieces(moved, [
+        { transform: 'scale(0)', filter: 'brightness(3) drop-shadow(0 0 12px #e3262e)' },
+        { transform: 'scale(1.15)', offset: 0.7 },
+        { transform: 'none', filter: 'none' },
+      ], { duration: 300, delay: 80, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)', fill: 'backwards' });
+    }
+
+    if (!m.captured) return;
+    // The captured piece pops, a star flashes, and rings spill out.
+    add('fx-piece', z.x, z.y, s, pieceHTML(m.captured)).animate([
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(1.9)', opacity: 0 },
+    ], { duration: 600, easing: 'ease-out', fill: 'forwards' });
+    add('fx-star', z.x, z.y, s * 1.25, STAR_SVG).animate([
+      { transform: 'scale(0) rotate(0deg)', opacity: 1 },
+      { transform: 'scale(1.3) rotate(45deg)', opacity: 0 },
+    ], { duration: 550, easing: 'ease-out', fill: 'forwards' });
+    for (let k = 0; k < 14; k++) {
+      const ang = (k / 14) * 2 * Math.PI + Math.random() * 0.4, d = s * (1 + Math.random() * 0.55);
+      const dx = Math.cos(ang) * d, dy = Math.sin(ang) * d - s * 0.6;
+      const ring = add('fx-ring', z.x, z.y, s * 0.36, RING_SVG);
+      ring.animate([
+        { transform: 'translate(0, 0) scale(0.3)', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${dx * 1.25}px, ${dy + s * 1.25}px) scale(0.7)`, opacity: 0 },
+      ], { duration: 1150, delay: (k % 3) * 40, easing: 'cubic-bezier(0.2, 0.7, 0.4, 1)', fill: 'both' });
+      ring.firstChild.animate(COIN, { duration: 400, iterations: 3 });
+    }
+    // The next gem in the cycle of seven rises out of the square.
+    const n = game.history.filter((h) => h.m && h.m.captured).length;
+    const g = GEMS[(n - 1 + GEMS.length) % GEMS.length];
+    const gem = add('fx-gem', z.x, z.y, s * 0.7,
+      `<span class="fx-glow" style="inset:-60%;background:radial-gradient(closest-side, ${g.glow}, transparent)"></span>${gemSVG(g)}`);
+    gem.animate([
+      { transform: 'translateY(0) scale(0.2)', opacity: 1 },
+      { transform: `translateY(${-s}px) scale(1.15)`, opacity: 1, offset: 0.35 },
+      { transform: `translateY(${-s * 1.15}px) scale(1)`, opacity: 1, offset: 0.75 },
+      { transform: `translateY(${-s * 1.6}px) scale(0.8)`, opacity: 0 },
+    ], { duration: 1600, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'forwards' });
+    gem.lastChild.animate(COIN, { duration: 1000, iterations: 2 });
+
+    // Every seventh capture: all seven have shown up, so the capturer glows gold.
+    if (n > 0 && n % 7 === 0) {
+      fxPieces(colorOf(m.piece) === 'w' ? '.piece.white' : '.piece.black', [
+        { filter: 'none' },
+        { filter: 'drop-shadow(0 0 10px #ffd21f) drop-shadow(0 0 3px #fff6c2) brightness(1.2)', offset: 0.3 },
+        { filter: 'none' },
+      ], { duration: 1900, easing: 'ease-out' });
+      const aura = document.createElement('span');
+      aura.className = 'fx';
+      Object.assign(aura.style, { inset: 0, borderRadius: '14px' });
+      layer.appendChild(aura);
+      aura.animate([
+        { boxShadow: '0 0 0 0 rgba(255,210,31,0)' },
+        { boxShadow: '0 0 0 3px #ffd21f, 0 0 60px 14px rgba(255,210,31,.75)', offset: 0.3 },
+        { boxShadow: '0 0 0 0 rgba(255,210,31,0)' },
+      ], { duration: 1900, easing: 'ease-out', fill: 'forwards' });
+    }
+  }
+
   /** A house of `owner` on a square; `jailed`: it holds the other side's piece (drawn over it as bars). */
   function houseHTML(owner, jailed) {
     const cls = (owner === 'w' ? 'white' : 'black') + (owner === upside ? ' upside' : '');
@@ -981,6 +1153,9 @@
     const ply = game.sanHistory.length;
     if (last && last.house === 'destroy' && burstPly >= 0 && ply > burstPly) burstHouse(last.to);
     burstPly = ply;
+    replayFx();
+    if (last && fxPly >= 0 && ply > fxPly) moveFx(last);
+    fxPly = ply;
 
     renderStatus(status);
     renderMoveList(status);
